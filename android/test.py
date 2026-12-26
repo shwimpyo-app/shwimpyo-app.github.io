@@ -35,10 +35,26 @@ adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 print('지난 판:', adb('install', 'old.apk'))
 r = adb('install', '-r', 'shift.apk'); print('덮어 설치:', r)
 if 'Success' not in r: sys.exit(1)
+# 가족과 같이 보는 방을 진짜 저장소에 잠깐 만든다. 끝나면 지운다
+import atexit, secrets, urllib.request
+try: from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except ImportError:
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'cryptography'], check=True)
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+rid, rkey = secrets.token_urlsafe(32), secrets.token_bytes(32)
+def b64(b): return base64.urlsafe_b64encode(b).decode().rstrip('=')
+def room(method, path='', obj=None):
+    iv = secrets.token_bytes(12)
+    body = None if obj is None else json.dumps(b64(iv) + '.' + b64(AESGCM(rkey).encrypt(iv, json.dumps(obj, ensure_ascii=False).encode(), None))).encode()
+    u = 'https://shwimpyo-59aa6-default-rtdb.asia-southeast1.firebasedatabase.app/r/' + rid + path + '.json'
+    urllib.request.urlopen(urllib.request.Request(u, body, method=method), timeout=20).read()
+atexit.register(room, 'DELETE')
 day = (datetime.datetime.strptime(adb('shell', 'date', '+%Y-%m-%d').strip(), '%Y-%m-%d') - datetime.datetime(1970, 1, 1)).days
 state = {'shifts': [{'id': 'a', 'name': '주간', 'short': '주', 'color': '#f5a30a', 'off': False}, {'id': 'c', 'name': '야간', 'short': '야', 'color': '#5468e0', 'off': False}, {'id': 'd', 'name': '휴무', 'short': '휴', 'color': '#ee5d62', 'off': True}],
          'pattern': ['c', 'c', 'd', 'a', 'a', 'd'], 'anchor': day, 'overrides': {}, 'marks': {}, 'notes': {}, 'setup': True, 'theme': 'sky', 'look': 'light'}
-d = base64.urlsafe_b64encode(json.dumps(state, ensure_ascii=False).encode()).decode().rstrip('=')
+room('PUT', '/s', {})
+room('PUT', '/e/testtest1', {'n': day, 'x': '병원 3시', 'c': 3, 'b': '엄마', 't': 1})
+d = base64.urlsafe_b64encode(json.dumps(dict(state, room={'i': rid, 'k': b64(rkey), 'm': False}), ensure_ascii=False).encode()).decode().rstrip('=')
 print(adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'shiftapp://import?d={d}', 'kr.shiftapp'))
 adb('shell', 'settings', 'put', 'system', 'font_scale', '1.1'); time.sleep(.5); adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
 def fail(m): shot('fail'); print(m, nodes()); print(adb('logcat', '-d', '-t', '4000', 'chromium:V', 'AndroidRuntime:E', '*:S')[-6000:]); sys.exit(1)
@@ -71,6 +87,15 @@ if not re.search('미세먼지 (좋음|보통|나쁨|최악) \\(.+ 측정소\\)'
 print('위젯 전체:', find(r'야간, 다음 휴무 2일 뒤', 5)[0])
 md = adb('shell', 'date', '+%m%d').strip()
 if '1226' <= md <= '1231' and '1일 새해 첫날' not in find(r'야간, 다음 휴무 2일 뒤', 5)[0]: print('위젯에 공휴일이 없음', w); sys.exit(1)
+if '오늘 일정 병원 3시' not in find(r'야간, 다음 휴무 2일 뒤', 5)[0]: print('위젯에 같이 보는 일정이 없음'); sys.exit(1)
+# 앱을 닫아 둔 채 가족이 새 일정을 넣으면 위젯이 스스로 받아 와야 한다
+adb('shell', 'am', 'kill', 'kr.shiftapp'); room('PUT', '/e/testtest2', {'n': day + 1, 'x': '학교 행사', 'c': 2, 'b': '엄마', 't': 2})
+adb('root'); time.sleep(3); adb('wait-for-device')   # 위젯 받는 곳은 밖에 열려 있지 않아 관리자 권한으로 부른다
+print(adb('shell', 'am', 'broadcast', '-a', 'kr.shiftapp.TICK', '-n', 'kr.shiftapp/.ShiftWidget'))
+g = find(r'일 일정 학교 행사', 40); shot('5_family')
+if not g: print('앱을 닫으면 새 일정을 못 받음', nodes()); sys.exit(1)
+print('같이 보는 일정:', g[0])
+adb('unroot'); time.sleep(3); adb('wait-for-device')
 crash = adb('logcat', '-d', '-b', 'crash')
 if 'kr.shiftapp' in crash: print(crash); sys.exit(1)
 

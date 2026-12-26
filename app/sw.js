@@ -1,5 +1,5 @@
 // 온라인이면 새 버전, 오프라인이면 저장해 둔 버전을 보여준다
-var C='shift-app-v23', F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
+var C='shift-app-v24', F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(F)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x.indexOf('shift-app-')===0&&x!==C}).map(function(x){return caches.delete(x)}))}).then(function(){return self.clients.claim()}))});
 self.addEventListener('fetch',function(e){

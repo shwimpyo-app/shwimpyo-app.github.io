@@ -690,8 +690,10 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   var NA=window.ShiftNative||null, APK_READY=true;
   /* 위젯에 넘길 오늘부터 400일치 공휴일·기념일: 날마다 대표 이름 하나와 종류 */
   function holNative(){var o={},i,h; for(i=0;i<=400;i++){h=hol(todayN+i)[0]; if(h) o[todayN+i]=[holName(h),h.k]} return o}
+  /* 같이 보는 일정과 방 주소. 위젯이 앱을 열지 않아도 새 일정을 받게 한다 */
+  function evNative(){if(!ROOM) return {}; var o={}; Object.keys(EVD).forEach(function(n){if(n>=todayN) o[n]=EVD[n].map(function(e){return [e.x,EVC[e.c]]})}); return {room:{i:ROOM.i,k:ROOM.k},ev:o,view:!!VIEW}}
   function holName(h){return h.t.replace(/^대체공휴일.*/,'대체휴일')}
-  function toNative(){if(NA&&(!VIEW||(!raw&&S.pattern.length))) try{NA.save(JSON.stringify(Object.assign({pal:THEMES[S.theme],hol:holNative()},S)))}catch(e){}}
+  function toNative(){if(NA&&(!VIEW||(!raw&&S.pattern.length))) try{NA.save(JSON.stringify(Object.assign({pal:THEMES[S.theme],hol:holNative()},evNative(),S)))}catch(e){}}
   function save(){if(VIEW) return true; publishSoon(); try{localStorage.setItem(KEY,JSON.stringify(S));toNative();return true}catch(e){toast('저장이 안 됐어요. 크롬에서 열어 주세요');return false}}
 
   var brushId=S.shifts[0].id, patBrush=S.shifts[0].id, sheetN=null, found=null;
@@ -1490,7 +1492,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     var l=EVD[n]; if(!l) return '';
     return l.slice(0,2).map(function(e){return '<span class="ev'+(l.length>1?' one':'')+'" style="--e:'+EVC[e.c]+'">'+esc(e.x)+'</span>'}).join('')+(l.length>2?'<span class="evn">+'+(l.length-2)+'</span>':'');
   }
-  function evDraw(){renderSummary();renderCal($('#cal'),'view');renderLive(); if(!$('#sheet').hidden) renderEv()}
+  function evDraw(){toNative();renderSummary();renderCal($('#cal'),'view');renderLive(); if(!$('#sheet').hidden) renderEv()}
   function myName(){if(!VIEW) return S.who||''; try{return localStorage.getItem('shiftapp-me-v1')||''}catch(e){return ''}}
   var evSel=null, evC=0; try{evC=Number(localStorage.getItem('shiftapp-evc'))||0}catch(e){} if(!EVC[evC]) evC=0;
   function renderEv(){

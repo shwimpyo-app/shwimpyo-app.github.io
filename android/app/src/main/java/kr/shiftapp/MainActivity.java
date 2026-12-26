@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface public void save(String json) {
-            ShiftWidget.prefs(MainActivity.this).edit().putString("state", json).apply();
+            Room.saved(MainActivity.this, json);
             ShiftWidget.draw(MainActivity.this);
             Alarms.save(getApplicationContext(), json);
         }
