@@ -59,8 +59,45 @@ public class ShiftWidget extends AppWidgetProvider {
         c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, t, p);
     }
 
-    /** 날씨와 미세먼지는 따로 받는다. 한쪽이 실패해도 다른 쪽은 나온다. */
+    /** 기상청·에어코리아 값을 모아 둔 곳. 지역마다 파일 하나 */
+    static final String DATA = "https://raw.githubusercontent.com/shwimpyo-app/shwimpyo-app.github.io/data/";
+
+    /** 관측값을 먼저 받고, 못 받거나 너무 오래됐을 때만 예측 자료로 대신한다. */
     private static synchronized boolean fetch(Context c) {
+        SharedPreferences p = prefs(c);
+        String lat = p.getString("lat", null), lon = p.getString("lon", null);
+        long now = System.currentTimeMillis();
+        if (lat == null || lon == null || Math.abs(now - p.getLong("ftime", 0)) < 10 * 60000L) return false;
+        try {
+            JSONObject w = new JSONObject(get(DATA + lat + "_" + lon + ".json"));
+            long at = w.getJSONObject("current").getLong("at");
+            w.getJSONObject("current").getDouble("temperature_2m");
+            if (Math.abs(now - at) < 3 * 3600000L && lat.equals(p.getString("lat", null))) {
+                p.edit().putString("weather", w.toString()).putLong("wtime", at).putString("air", w.toString()).putLong("ftime", now).apply();
+                return true;
+            }
+        } catch (Exception ignored) { }
+        return fetchModel(c);
+    }
+
+    /** 고른 측정소 값 [미세먼지, 초미세먼지]. 그 측정소가 쉬면 대표 측정소, 그것도 없으면 지역 안 아무 곳. 4시간 넘은 값은 쓰지 않는다. */
+    static double[] measured(SharedPreferences p, StringBuilder name) {
+        try {
+            JSONObject o = new JSONObject(p.getString("air", "{}")), a = o.getJSONObject("air");
+            java.util.ArrayList<String> order = new java.util.ArrayList<>();
+            order.add(p.getString("station", "")); order.add(o.optString("d"));
+            for (java.util.Iterator<String> i = a.keys(); i.hasNext(); ) order.add(i.next());
+            for (String s : order) {
+                JSONArray v = a.optJSONArray(s);
+                if (v == null || Math.abs(System.currentTimeMillis() - v.optLong(2)) > 4 * 3600000L) continue;
+                name.append(s);
+                return new double[]{v.optDouble(0, 0), v.optDouble(1, 0)};
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static boolean fetchModel(Context c) {
         boolean[] ok = new boolean[1];
         Thread t = new Thread(() -> ok[0] = fetchDust(c));
         t.start();
@@ -147,7 +184,8 @@ public class ShiftWidget extends AppWidgetProvider {
     }
     static String word(int code) {
         if (code == 0) return "맑음";
-        if (code <= 2) return "구름 조금";
+        if (code == 1) return "구름 조금";
+        if (code == 2) return "구름 많음";
         if (code == 3) return "흐림";
         if (code <= 48) return "안개";
         if (code >= 95) return "천둥번개";
@@ -189,7 +227,9 @@ public class ShiftWidget extends AppWidgetProvider {
             String date = now.getMonthValue() + "월 " + now.getDayOfMonth() + "일 (" + WD[now.getDayOfWeek().getValue() - 1] + ")";
             text(date, x, y + 13, 13, muted, false, Paint.Align.LEFT);
             String name = t.optString("name");
-            int air = pf.contains("pm10") && Math.abs(System.currentTimeMillis() - pf.getLong("dtime", 0)) < 3 * 3600000L ? dust(pf.getFloat("pm10", 0), pf.getFloat("pm25", 0)) : -1;
+            StringBuilder stn = new StringBuilder();
+            double[] real = measured(pf, stn);
+            int air = real != null ? dust((float) real[0], (float) real[1]) : pf.contains("pm10") && Math.abs(System.currentTimeMillis() - pf.getLong("dtime", 0)) < 3 * 3600000L ? dust(pf.getFloat("pm10", 0), pf.getFloat("pm25", 0)) : -1;
             float size = 30, wide = air < 0 ? W * .5f : Math.min(W * .5f, W - 36 - 100 - 56);
             while (size > 14 && width(name, size, true) > wide) size -= 1;
             text(name, x, y + 46, size, tint(color(t), .58f, ink), true, Paint.Align.LEFT);
@@ -236,7 +276,7 @@ public class ShiftWidget extends AppWidgetProvider {
                 }
                 if (k >= 0) text(num(day, "temperature_2m_min", k) + "° / " + num(day, "temperature_2m_max", k) + "°  ☂ " + num(day, "precipitation_probability_max", k) + "%", r, y + 68, 13, ink, false, Paint.Align.RIGHT);
                 say.append(", ").append(city).append(' ').append(word(code)).append(' ').append(temp);
-                if (air >= 0) say.append(", 미세먼지 ").append(DUST[air]);
+                if (air >= 0) say.append(", 미세먼지 ").append(DUST[air]).append(real != null ? " (" + stn + " 측정소)" : "");
             }
             JSONArray hd = hol(today);
             if (hd != null) {

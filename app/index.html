@@ -250,7 +250,7 @@ details .card{box-shadow:none;border-radius:0}
 .seven{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.seven .tog{min-width:0;min-height:50px;font-size:17px;padding:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .tog{min-height:52px}
 .cand[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-#wCity{width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:17px;padding:0 12px;margin:4px 0 10px}
+#wCity,#wStn{width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:17px;padding:0 12px;margin:4px 0 10px}
 #who{width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:17px;padding:0 14px;margin:4px 0 10px}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px}.chk input{width:22px;height:22px;accent-color:var(--accent)}
 #viewBar{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 6px 10px}#viewBar b{font-size:18px}#viewBar small{color:var(--muted);font-size:13px}
@@ -343,8 +343,9 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
       <h2>홈 화면 위젯</h2>
       <p class="hint">오늘 근무와 공휴일, 날씨, 미세먼지를 홈 화면에서 봐요. 날씨를 볼 지역을 고르세요.</p>
       <select id="wCity" aria-label="날씨 지역"></select>
+      <div id="wStnBox" hidden><p class="hint" style="margin:2px 0 0">미세먼지를 볼 동네 측정소를 고르세요.</p><select id="wStn" aria-label="미세먼지 측정소"></select></div>
       <button class="btn primary wide" id="wAdd" style="margin-top:0">홈 화면에 위젯 놓기</button>
-      <p class="hint" style="margin:10px 0 0">날씨 자료: Open-Meteo.com<br>미세먼지는 측정소 값이 아니라 유럽 대기 예측(CAMS)으로 어림한 값이에요. 실제와 다를 수 있어요.</p>
+      <p class="hint" id="wSrc" style="margin:10px 0 0">날씨 자료: Open-Meteo.com<br>미세먼지는 측정소 값이 아니라 유럽 대기 예측(CAMS)으로 어림한 값이에요. 실제와 다를 수 있어요.</p>
     </div>
     <div class="card" id="wGet" hidden>
       <h2>홈 화면 위젯</h2>
@@ -980,7 +981,9 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   if(NA){
     var cn=NA.city();
     $('#wCity').innerHTML='<option value="">지역 고르기</option>'+CITY.map(function(c,i){return '<option value="'+i+'"'+(c[0]===cn?' selected':'')+'>'+c[0]+'</option>'}).join('');
-    $('#wCity').addEventListener('change',function(){var c=CITY[this.value]; if(this.value!==''&&c){NA.setCity(c[0],Number(c[1]),Number(c[2]));toast(c[0]+' 날씨를 보여줘요')}});
+    $('#wCity').addEventListener('change',function(){var c=CITY[this.value]; if(this.value!==''&&c){NA.setCity(c[0],Number(c[1]),Number(c[2]));toast(c[0]+' 날씨를 보여줘요');stations()}});
+    stations();
+    $('#wStn').addEventListener('change',function(){NA.setStation(this.value);toast((this.value||'대표')+' 측정소 미세먼지를 보여줘요')});
     $('#wAdd').addEventListener('click',function(){
       if($('#wCity').value===''){toast('날씨 지역을 먼저 골라 주세요');return}
       toNative(); if(!NA.addWidget()) toast('홈 화면을 길게 눌러 위젯 → 쉼표를 고르세요');
@@ -999,6 +1002,22 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     if(v==='today'){vy=now.getFullYear();vm=now.getMonth()} else {var d=new Date(vy,vm+Number(v),1);vy=d.getFullYear();vm=d.getMonth()}
     renderCal($('#cal'),'view');renderStats();renderCal($('#cal2'),'mark');renderLabels();
   });
+  /* 고른 지역 안의 에어코리아 측정소를 지금 값과 함께 보여 준다. 새 앱에서만 */
+  function dustWord(a,b){return ['좋음','보통','나쁨','최악'][Math.max(a<=30?0:a<=80?1:a<=150?2:3,b<=15?0:b<=35?1:b<=75?2:3)]}
+  function stations(){
+    var c=CITY[$('#wCity').value], box=$('#wStnBox'), f=function(x){x=Number(x);return x%1?String(x):x.toFixed(1)};
+    if(!NA.setStation) return;
+    $('#wSrc').innerHTML='날씨: 기상청 관측과 예보 (닷새 뒤부터는 Open-Meteo)<br>미세먼지: 에어코리아 측정소 값. 측정소 확인 전의 실시간 값이라 나중에 조금 바뀔 수 있어요.<br>한 시간쯤마다 새로 받아요.';
+    box.hidden=true; if(!c) return;
+    fetch('https://raw.githubusercontent.com/shwimpyo-app/shwimpyo-app.github.io/data/'+f(c[1])+'_'+f(c[2])+'.json').then(function(r){if(!r.ok) throw 0; return r.json()}).then(function(o){
+      if(CITY[$('#wCity').value]!==c) return;
+      var ks=Object.keys(o.air||{}).sort(function(a,b){return (b===o.d)-(a===o.d)||a.localeCompare(b,'ko')}), now=NA.station();
+      if(!ks.length) return;
+      $('#wStn').innerHTML=ks.map(function(k){var v=o.air[k], old=Date.now()-v[2]>144e5;
+        return '<option value="'+esc(k===o.d?'':k)+'"'+(k===now||(!now&&k===o.d)?' selected':'')+'>'+esc(k.replace(/\(.*/,''))+(old?' · 지금 쉬는 중':' · '+dustWord(v[0]||0,v[1]||0)+' (미세 '+(v[0]===null?'-':Math.round(v[0]))+', 초미세 '+(v[1]===null?'-':Math.round(v[1]))+')')+'</option>'}).join('');
+      box.hidden=false;
+    }).catch(function(){});
+  }
 
   /* ---------- 근무표: 하루 변경 ---------- */
   $('#cal').addEventListener('click',function(e){

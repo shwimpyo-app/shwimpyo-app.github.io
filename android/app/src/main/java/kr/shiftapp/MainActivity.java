@@ -172,8 +172,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String city() { return ShiftWidget.prefs(MainActivity.this).getString("city", ""); }
         @JavascriptInterface public void setCity(String name, double lat, double lon) {
             ShiftWidget.prefs(MainActivity.this).edit().putString("city", name).putString("lat", "" + lat).putString("lon", "" + lon)
-                .remove("weather").remove("wtime").remove("pm10").remove("pm25").remove("dtime").apply();
+                .remove("weather").remove("wtime").remove("pm10").remove("pm25").remove("dtime")
+                .remove("air").remove("station").remove("ftime").apply();
             ShiftWidget.refresh(MainActivity.this);
+        }
+        /** 미세먼지를 볼 측정소. 빈 글자면 지역 대표 측정소 */
+        @JavascriptInterface public String station() { return ShiftWidget.prefs(MainActivity.this).getString("station", ""); }
+        @JavascriptInterface public void setStation(String name) {
+            ShiftWidget.prefs(MainActivity.this).edit().putString("station", name).apply();
+            ShiftWidget.draw(MainActivity.this);
         }
         @JavascriptInterface public boolean addWidget() {
             AppWidgetManager m = getSystemService(AppWidgetManager.class);
