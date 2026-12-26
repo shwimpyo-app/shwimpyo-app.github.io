@@ -8,13 +8,15 @@ raw = os.environ['DATA_KEY'].strip(); KEY = urllib.parse.unquote(raw) if '%' in 
 KST = D.timezone(D.timedelta(hours=9)); NOW = D.datetime.now(KST)
 KMA = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/'
 AIR = 'https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty'
-stat = collections.Counter()
+stat = collections.Counter(); took = collections.defaultdict(list); START = time.time(); LIMIT = 150   # 초. 넘으면 더 묻지 않고 지난 값을 쓴다
 
 def call(tag, url, q, key=True, tries=3):
     for i in range(tries):
+        if key and time.time() - START > LIMIT: stat[tag + ' 시간초과로 건너뜀'] += 1; return None
+        t0 = time.time()
         try:
             u = url + '?' + urllib.parse.urlencode(dict(q, serviceKey=KEY) if key else q)
-            with urllib.request.urlopen(u, timeout=15) as r: j = json.loads(r.read().decode('utf-8'))
+            with urllib.request.urlopen(u, timeout=10) as r: j = json.loads(r.read().decode('utf-8'))
             if not key: stat[tag + ' 됨'] += 1; return j
             c = j['response']['header']['resultCode']
             if c == '03': stat[tag + ' 자료없음'] += 1; return None
@@ -22,10 +24,11 @@ def call(tag, url, q, key=True, tries=3):
             stat[f'{tag} 코드{c}'] += 1
         except urllib.error.HTTPError as e: stat[f'{tag} HTTP{e.code}'] += 1
         except Exception as e: stat[f'{tag} {type(e).__name__}'] += 1
-        time.sleep(1.5 * (i + 1))
+        finally: took[tag].append(time.time() - t0)
+        time.sleep(.7 * (i + 1))
     return None
 
-def kma(tag, op, t, p, rows=1000):
+def kma(tag, op, t, p, rows=1500):
     r = call(tag, KMA + op, dict(dataType='JSON', numOfRows=rows, pageNo=1, base_date=t.strftime('%Y%m%d'), base_time=t.strftime('%H%M'), nx=p['x'], ny=p['y']))
     return r['item'] if r else None
 
@@ -95,7 +98,6 @@ def main():
     for k in P:
         try: old[k] = json.load(open(os.path.join(OLD, k + '.json'), encoding='utf-8'))
         except (OSError, ValueError): old[k] = {}
-    with ThreadPoolExecutor(8) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
     body = call('미세먼지', AIR, dict(returnType='json', numOfRows=1000, pageNo=1, sidoName='전국', ver='1.3'))
     st = {}
     for x in body or []:
@@ -104,6 +106,7 @@ def main():
         d, h = x['dataTime'].split(' ')   # 자정은 24:00 으로 온다
         t = D.datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=KST) + D.timedelta(hours=int(h[:2]))
         st[x['stationName']] = [a, b, int(t.timestamp() * 1000)]
+    with ThreadPoolExecutor(int(os.environ.get('N', 12))) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
     # 기상청 단기예보가 닿지 않는 닷새 뒤부터만 Open-Meteo 로 채운다
     ks = list(P); far = call('먼날', 'https://api.open-meteo.com/v1/forecast', {'latitude': ','.join(k.split('_')[0] for k in ks), 'longitude': ','.join(k.split('_')[1] for k in ks),
         'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'timezone': 'Asia/Seoul', 'forecast_days': 8}, key=False)
@@ -117,7 +120,7 @@ def main():
         o['daily'] = {'time': [x['time'] for x in L], 'weather_code': [x['code'] for x in L], 'temperature_2m_min': [x['min'] for x in L], 'temperature_2m_max': [x['max'] for x in L], 'precipitation_probability_max': [x['pop'] for x in L]}
         fresh += 'current' in o and NOW.timestamp() * 1000 - o['current']['at'] < 2 * 3600e3
         json.dump(o, open(os.path.join(OUT, k + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(NOW.strftime('%m-%d %H:%M'), dict(stat)); print('지역', len(ks), '지금 날씨 새것', fresh, '측정소', len(st))
+    print(NOW.strftime('%m-%d %H:%M'), dict(stat)); print('걸린 시간', round(time.time() - START), {k: (len(v), round(sorted(v)[len(v) // 2], 2), round(max(v), 1)) for k, v in took.items()}); print('지역', len(ks), '지금 날씨 새것', fresh, '측정소', len(st))
     print('날짜 부족한 지역', [R[k]['n'] for k in ks if len(R[k]['daily']['time']) < 7])
     if fresh < len(ks) * .5 or len(st) < 300: sys.exit('받은 값이 너무 적음')
 main()
