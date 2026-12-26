@@ -218,6 +218,17 @@ details .card{box-shadow:none;border-radius:0}
 #cal .cell{border:0;background:transparent;border-radius:14px;min-height:72px;padding:4px 3px;align-items:center}
 #cal .cell .num{align-self:center;padding:0;font-size:15px;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:13px;color:var(--ink)}
 #cal .cell.sun .num{color:#e5484d} #cal .cell.sat .num{color:#4b7bec}
+#p-home.other .top .label{color:var(--accent)}
+#p-home.other #calCard,#p-home.other #daysCard{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+#p-home.other #calCard{box-shadow:0 0 0 2px var(--accent)}
+#monBar{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:46px;margin:0 0 8px;padding:6px 8px 6px 16px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:16px}#monBar[hidden]{display:none}
+#monBar span{background:var(--surface);color:var(--accent);font-weight:700;border-radius:10px;padding:6px 12px}
+#cal .cell.red .num{color:#e5484d}
+#cal .cell .hd{font-size:11px;line-height:1.2;max-width:100%;max-height:2.4em;overflow:hidden;color:var(--muted);text-align:center;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.5px}
+#cal .cell .hd.k0{color:#e5484d;font-weight:700}#cal .cell .hd.k1{color:var(--ink)}
+#days{list-style:none;margin:6px 0 0;padding:0}#days li{display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.4}#days li:first-child{border-top:0}
+#days b{min-width:44px;font-variant-numeric:tabular-nums}#days b small{font-weight:500;margin-left:4px}#days .r,#days strong,.hint.r,#summary .now .td.r{color:#e5484d}#days .s{color:#4b7bec}#days .now{background:var(--soft);border-radius:10px;margin:0 -8px;padding:9px 8px}
+#sheetDay{margin:-4px 0 12px;font-size:15px}#summary .now .td{display:block;margin-top:4px}
 #cal .cell.today{outline:0;background:var(--soft)}
 #cal .cell.today .num{background:var(--accent);color:var(--accent-ink);font-weight:700}
 #cal .cell .pill{height:32px;width:100%;border-radius:10px}
@@ -281,9 +292,11 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
       <div class="card" id="summary"></div>
       <button id="almRow" hidden><span>알람</span><small></small><b>›</b></button>
       <div class="card" id="calCard">
+        <button id="monBar" data-nav="today" hidden><b></b><span>이번 달로</span></button>
         <div class="grid" id="cal"></div>
         <div class="stats" id="stats"></div>
       </div>
+      <div class="card" id="daysCard" hidden><h2 id="daysT"></h2><ul id="days"></ul></div>
       <button class="btn wide" id="mineBtn" hidden style="margin-top:0">내 근무표 만들기</button>
     </div>
   </main>
@@ -476,6 +489,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
 <div class="scrim" id="sheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <h3 id="sheetTitle"></h3>
+    <p id="sheetDay" class="hint" hidden></p>
     <div class="opts" id="sheetOpts"></div>
     <textarea id="memo" maxlength="200" placeholder="메모 (예: 병원 3시, 잔업 2시간)" aria-label="메모"></textarea>
     <div class="row">
@@ -615,21 +629,100 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
 
   function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){t.hidden=true},2400)}
 
+  /* ---------- 공휴일·명절·기념일 (2020~2045) ----------
+     종류 0 공휴일, 1 많이 챙기는 날·명절, 2 절기, 3 기념일. 음력 날짜(1/1, 4/8, 5/5, 7/7, 8/15, 9/9)와 절기는 미리 계산한 표를 쓴다 */
+  var LUN='0o3c4w6l7m8a 163u4k697b7y 0v3j495z707o 0l424s6h7j87 143r4h66787w 0s3g466o7q8d 1b3z4p6e7f83 113o4f63757s 0q3e446m7o8b 173v4m6b7c80 0x3k4b60727p 0m434u6j7l88 153s4j687a7x 0u3h475w6y7l 1d404q6f7h84 123q4g65767t 0r3f466o7p8c 193x4o6c7e81 0y3m4d62737r 0n3b426l7m8a 163u4l6a7c7z 0v3i495y707n 0l414s6h7i86 143r4h66777v 0t3h475w7q8e 1b3z4p6e7f82'.split(' ');
+  var TERM='321122112223444544554443 220022122323444545554444 221123222333454555554444 321133223333455555565444 321122112223344444554443 220022122323444545554444 221122222333454545554444 221133223333455555565444 321122112223344444554433 220022122323444545554443 221022222323454545554444 221133223333455555555444 321122112223344444554433 220022122323444545554443 221022222323454545554444 221133223333455555554444 321122112223344444554433 220022122323444545554443 221022222323454545554444 221133223333455555554444 321122112223344444554433 220022122323444545554443 221022222323454545554444 221133222333454555554444 321122112223344444554433 220022122223444544554443'.split(' ');
+  var TN='소한 대한 입춘 우수 경칩 춘분 청명 곡우 입하 소만 망종 하지 소서 대서 입추 처서 백로 추분 한로 상강 입동 소설 대설 동지'.split(' ');
+  /* 월.일 이름. 앞에 * 는 많이 챙기는 날, 월.w주차요일(0=일, 9주차=마지막) */
+  var DAYS=('*2.14 발렌타인데이,*3.14 화이트데이,*4.1 만우절,*4.14 블랙데이,*10.31 핼러윈,*11.11 빼빼로데이,*12.24 크리스마스이브,*12.31 한 해 마지막 날,3.22 세계 물의 날,4.22 지구의 날,'+
+    '2.28 2·28민주운동 기념일,3.3 납세자의 날,3.3 국립공원의 날,3.8 여성의 날,3.8 3·8민주의거 기념일,3.15 3·15의거 기념일,3.w33 상공의 날,3.19 의용소방대의 날,3.21 암 예방의 날,3.w45 서해수호의 날,'+
+    '4.w15 예비군의 날,4.3 4·3희생자 추념일,*4.5 식목일,4.7 보건의 날,4.10 임시의정원 개원기념일,4.11 대한민국임시정부 수립기념일,4.11 도시농업의 날,4.16 국민안전의 날,*4.19 4·19혁명 기념일,4.20 장애인의 날,4.21 과학의 날,4.22 정보통신의 날,4.w45 순직의무군경의 날,4.25 법의 날,4.28 충무공 이순신 탄신일,4.28 산업재해근로자의 날,'+
+    '*5.8 어버이날,5.10 유권자의 날,5.10 한부모가족의 날,5.10 양잠인의 날,5.11 동학농민혁명 기념일,5.11 입양의 날,5.14 식품안전의 날,*5.15 스승의 날,5.15 세종대왕 나신 날,5.15 가정의 날,*5.w31 성년의 날,*5.18 5·18민주화운동 기념일,5.19 발명의 날,5.20 세계인의 날,*5.21 부부의 날,5.25 실종아동의 날,5.27 우주항공의 날,5.29 해외 파병용사의 날,5.29 의료기기의 날,5.31 바다의 날,5.31 국회 개원기념일,'+
+    '6.1 의병의 날,6.5 환경의 날,6.9 구강보건의 날,6.9 기록의 날,6.10 6·10민주항쟁 기념일,6.10 6·10만세운동 기념일,6.14 헌혈자의 날,6.21 해양조사의 날,6.24 전자정부의 날,*6.25 6·25전쟁일,6.26 마약퇴치의 날,6.28 철도의 날,6.28 6·25전쟁 납북자 기억의 날,'+
+    '7.1 사회적기업의 날,7.7 도농교류의 날,7.11 인구의 날,7.w23 정보보호의 날,7.14 북한이탈주민의 날,7.18 연안안전의 날,7.27 유엔군 참전의 날,8.8 섬의 날,8.14 일본군위안부 피해자 기림의 날,'+
+    '9.1 통계의 날,9.1 여권통문의 날,9.7 푸른 하늘의 날,9.7 사회복지의 날,9.7 곤충의 날,9.7 화장품의 날,9.9 숙련기술인의 날,9.10 해양경찰의 날,9.w36 청년의 날,9.21 치매극복의 날,9.30 조달의 날,9.30 개인정보 보호의 날,'+
+    '*10.1 국군의 날,10.2 노인의 날,10.4 동물보호의 날,10.5 세계 한인의 날,10.8 재향군인의 날,10.w26 호스피스의 날,10.10 임산부의 날,10.10 정신건강의 날,10.15 스포츠의 날,10.16 부마민주항쟁 기념일,10.w36 문화의 날,10.21 경찰의 날,10.24 국제연합일,10.w92 금융의 날,10.28 교정의 날,10.29 지방자치 및 균형발전의 날,'+
+    '11.1 임업인의 날,11.3 학생독립운동 기념일,11.9 소방의 날,11.11 농업인의 날,11.11 유엔참전용사 국제추모의 날,11.17 순국선열의 날,11.18 약의 날,11.19 아동학대예방의 날,11.22 김치의 날,12.3 소비자의 날,12.5 무역의 날,12.5 자원봉사자의 날,12.27 원자력 안전 및 진흥의 날,12.29 항공안전의 날').split(',');
+  /* 해마다 정해지지 않는 공휴일: 선거일과 임시공휴일 */
+  var ONCE={'2020.4.15':'국회의원 선거일','2020.8.17':'임시공휴일','2022.3.9':'대통령 선거일','2022.6.1':'지방선거일','2023.10.2':'임시공휴일','2024.4.10':'국회의원 선거일','2024.10.1':'임시공휴일','2025.1.27':'임시공휴일','2025.6.3':'대통령 선거일','2026.6.3':'지방선거일','2028.4.12':'국회의원 선거일'};
+  var holC={};
+  function holYear(y){
+    if(holC[y]) return holC[y];
+    var R={}, lu=LUN[y-2020], te=TERM[y-2020], red={}, sub=[], j1=dn(y,0,1);
+    holC[y]=R; if(!lu) return R;
+    function add(n,t,k){(R[n]=R[n]||[]).push({t:t,k:k})}
+    function L(i){return j1+parseInt(lu.substr(i*2,2),36)}
+    function tm(i){return dn(y,i>>1,Number(te[i])+(i%2?18:3))}
+    function nth(m,k,w){var f=dn(y,m,1), a=f+mod(w-fromDn(f).w,7)+(k-1)*7; if(k===9) for(a=f+mod(w-fromDn(f).w,7);fromDn(a+7).m===m;) a+=7; return a}
+    /* 쉬는 날. s: 0 대체 없음, 1 토·일, 2 일요일만(설·추석) */
+    function off(n,t,s,g){add(n,t,0); red[n]=(red[n]||0)+1; if(s) sub.push({n:n,s:s,g:g||t,again:red[n]>1})}
+    var F=y>=2021, B=y>=2023, N=y>=2026;
+    off(j1,'새해 첫날',0);
+    off(L(0)-1,'설날 연휴',2,'설날'); off(L(0),'설날',2); off(L(0)+1,'설날 연휴',2,'설날');
+    off(dn(y,2,1),'삼일절',F?1:0);
+    if(N) off(dn(y,4,1),'노동절',1); else add(dn(y,4,1),'근로자의 날',1);
+    off(dn(y,4,5),'어린이날',1); off(L(1),'부처님 오신 날',B?1:0); off(dn(y,5,6),'현충일',0);
+    if(N) off(dn(y,6,17),'제헌절',1); else add(dn(y,6,17),'제헌절',1);
+    off(dn(y,7,15),'광복절',F?1:0);
+    off(L(4)-1,'추석 연휴',2,'추석'); off(L(4),'추석',2); off(L(4)+1,'추석 연휴',2,'추석');
+    off(dn(y,9,3),'개천절',F?1:0); off(dn(y,9,9),'한글날',F?1:0); off(dn(y,11,25),'성탄절',B?1:0);
+    Object.keys(ONCE).forEach(function(k){var p=k.split('.'); if(Number(p[0])===y) off(dn(y,p[1]-1,Number(p[2])),ONCE[k],0)});
+    /* 대체공휴일: 겹친 공휴일 다음의 첫 번째 쉬지 않는 날 */
+    sub.sort(function(a,b){return a.n-b.n}).forEach(function(x){
+      var w=fromDn(x.n).w, c=(w===0||(w===6&&x.s===1)?1:0), z=x.n+1; if(!c&&red[x.n]>1&&x.again) c=1; if(!c) return;
+      if(x.g==='설날') z=L(0)+2; if(x.g==='추석') z=L(4)+2;
+      while(red[z]||fromDn(z).w===0||fromDn(z).w===6) z++;
+      red[z]=1; add(z,'대체공휴일('+x.g+')',0);
+    });
+    /* 명절과 때 */
+    add(L(0)+14,'정월대보름',1); add(L(2),'단오',1); add(L(3),'칠석',1); add(L(3)+8,'백중',1); add(L(5),'중양절',1); add(L(4)-2,'이산가족의 날',3);
+    var g=function(n){return mod(n-dn(2027,6,20),10)}, h=tm(11), c=h+mod(-g(h),10)+20, ip=tm(14);
+    add(c,'초복',1); add(c+10,'중복',1); add(ip+mod(-g(ip),10),'말복',1);
+    var dj=y>2020?dn(y-1,11,Number(TERM[y-2021][23])+18):dn(2019,11,22); add(dj+105,'한식',1);
+    /* 부활절과 추수감사절 */
+    var a=y%19,b=Math.floor(y/100),q=y%100,e=mod(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15,30),l=mod(32+2*(b%4)+2*Math.floor(q/4)-e-q%4,7),m=Math.floor((a+11*e+22*l)/451),v=e+l-7*m+114;
+    add(dn(y,Math.floor(v/31)-1,v%31+1),'부활절',1); add(nth(10,3,0),'추수감사절',1);
+    TN.forEach(function(t,i){add(tm(i),t,2)});
+    DAYS.forEach(function(x){
+      var s=x[0]==='*', i=x.indexOf(' '), p=x.slice(s?1:0,i).split('.'), M=p[0]-1;
+      add(p[1][0]==='w'?nth(M,Number(p[1][1]),Number(p[1][2])):dn(y,M,Number(p[1])),x.slice(i+1),s?1:3);
+    });
+    if(N){add(dn(y,9,23),'재생에너지의 날',3); add(dn(y,11,3),'12·3국민주권의 날',3)}
+    Object.keys(R).forEach(function(n){R[n]=R[n].map(function(x,i){return [x,i]}).sort(function(a,b){return a[0].k-b[0].k||a[1]-b[1]}).map(function(x){return x[0]})});
+    return R;
+  }
+  function hol(n){return holYear(fromDn(n).y)[n]||[]}
+  function holTxt(n){return hol(n).map(function(x){return x.t}).join(' · ')}
+  function isRed(n){var h=hol(n); return !!h.length&&h[0].k===0}
+  function renderDays(){
+    var f=dn(vy,vm,1), dim=new Date(vy,vm+1,0).getDate(), h='';
+    for(var i=0;i<dim;i++){var n=f+i, a=hol(n), w=fromDn(n).w; if(!a.length) continue;
+      h+='<li'+(n===todayN?' class="now"':'')+'><b class="'+(isRed(n)||w===0?'r':w===6?'s':'')+'">'+(i+1)+'<small>'+WD[w]+'</small></b><span>'+a.map(function(x){return x.k===0?'<strong>'+esc(x.t)+'</strong>':esc(x.t)}).join(' · ')+'</span></li>'}
+    $('#daysCard').hidden=!h; $('#daysT').textContent=(vm+1)+'월의 공휴일과 기념일'; $('#days').innerHTML=h;
+  }
+
   /* ---------- 달력 ---------- */
   function renderCal(el,mode){
     var first=dn(vy,vm,1), w0=fromDn(first).w, dim=new Date(vy,vm+1,0).getDate();
     var html=WD.map(function(w,i){return '<div class="wd'+(i===0?' sun':i===6?' sat':'')+'">'+w+'</div>'}).join('');
     for(var i=0;i<w0;i++) html+='<div class="cell empty"></div>';
     for(var d=1;d<=dim;d++){
-      var n=first+d-1, w=(w0+d-1)%7, s=null, nt=mode==='view'&&S.notes[n], cls='cell'+(w===0?' sun':w===6?' sat':'');
+      var n=first+d-1, w=(w0+d-1)%7, s=null, nt=mode==='view'&&S.notes[n], cls='cell'+(w===0?' sun':w===6?' sat':''), hs=mode==='view'?hol(n):[];
+      if(hs.length&&hs[0].k===0) cls+=' red';
       if(mode==='view'){ s=shiftAt(n); if(S.overrides[n]) cls+=' ovr'; }
       else { var mid=S.marks[n]; s=mid?sh(mid):null; }
       if(n===todayN) cls+=' today';
-      html+='<button class="'+cls+'" data-n="'+n+'" aria-label="'+(vm+1)+'월 '+d+'일'+(s?' '+esc(s.name):'')+(nt?', 메모 있음':'')+'"><span class="num">'+d+'</span>'+(s?pill(s):'')+(nt?'<span class="memo">'+esc(nt)+'</span>':'')+'</button>';
+      html+='<button class="'+cls+'" data-n="'+n+'" aria-label="'+(vm+1)+'월 '+d+'일'+(s?' '+esc(s.name):'')+(hs.length?', '+esc(holTxt(n)):'')+(nt?', 메모 있음':'')+'"><span class="num">'+d+'</span>'+(s?pill(s):'')+(hs.length?'<span class="hd k'+hs[0].k+'">'+esc(hs[0].t.replace(/^대체공휴일.*/,'대체휴일'))+'</span>':'')+(nt?'<span class="memo">'+esc(nt)+'</span>':'')+'</button>';
     }
-    el.innerHTML=html;
+    el.innerHTML=html; if(mode==='view') renderDays();
   }
-  function renderLabels(){document.querySelectorAll('.mbar .label,.top .label').forEach(function(l){l.textContent=vy+'년 '+(vm+1)+'월'})}
+  function renderLabels(){document.querySelectorAll('.mbar .label,.top .label').forEach(function(l){l.textContent=vy+'년 '+(vm+1)+'월'});
+    /* 이번 달이 아니면 색을 바꾸고 몇 달 앞뒤인지 알려 준다 */
+    var o=fromDn(todayN), k=(vy-o.y)*12+vm-o.m, a=Math.abs(k);
+    $('#p-home').classList.toggle('other',k!==0); $('#monBar').hidden=!k;
+    $('#monBar b').textContent=k===1?'다음 달이에요':k===-1?'지난달이에요':a%12===0?(a/12)+'년 '+(k>0?'뒤예요':'전이에요'):a+'달 '+(k>0?'뒤예요':'전이에요');
+  }
 
   function renderStats(){
     var first=dn(vy,vm,1), dim=new Date(vy,vm+1,0).getDate(), cnt={};
@@ -643,7 +736,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     el.style.setProperty('--c',t.color);
     for(i=1;i<=400;i++){s=shiftAt(todayN+i); if(s&&!!s.off!==!!t.off){nx=(i===1?'내일':i+'일 뒤')+' · '+fmt(todayN+i);break}}
     var tm=shiftAt(todayN+1), nt=S.notes[todayN];
-    el.innerHTML='<div class="now"><small>오늘 '+fmt(todayN)+'</small><b>'+esc(t.name)+'</b></div>'+(nt?'<div class="memo">'+esc(nt)+'</div>':'')+
+    el.innerHTML='<div class="now"><small>오늘 '+fmt(todayN)+'</small><b>'+esc(t.name)+'</b>'+(holTxt(todayN)?'<small class="td'+(isRed(todayN)?' r':'')+'">'+esc(holTxt(todayN))+'</small>':'')+'</div>'+(nt?'<div class="memo">'+esc(nt)+'</div>':'')+
       '<div class="next"><div><small>내일</small>'+esc(tm?tm.name:'-')+'</div><div><small>'+(t.off?'다음 출근':'다음 휴무')+'</small>'+(nx||'없음')+'</div></div>';
   }
 
@@ -907,10 +1000,11 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   /* ---------- 근무표: 하루 변경 ---------- */
   $('#cal').addEventListener('click',function(e){
     var c=e.target.closest('.cell[data-n]'); if(!c) return;
-    if(VIEW){var vn=S.notes[c.dataset.n]; if(vn) toast(vn); return}
+    if(VIEW){var vn=[holTxt(Number(c.dataset.n)),S.notes[c.dataset.n]].filter(Boolean).join(' / '); if(vn) toast(vn); return}
     sheetN=Number(c.dataset.n);
     var o=fromDn(sheetN), cur=shiftAt(sheetN);
     $('#sheetTitle').textContent=(o.m+1)+'월 '+o.d+'일 ('+WD[o.w]+')';
+    $('#sheetDay').textContent=holTxt(sheetN); $('#sheetDay').hidden=!holTxt(sheetN); $('#sheetDay').className='hint'+(isRed(sheetN)?' r':'');
     $('#sheetOpts').innerHTML=S.shifts.map(function(s){return '<button class="opt'+(cur&&cur.id===s.id?' sel':'')+'" data-id="'+s.id+'">'+pill(s)+'<span>'+esc(s.name)+'</span></button>'}).join('');
     $('#sheetReset').hidden=!S.overrides[sheetN];
     $('#memo').value=S.notes[sheetN]||'';
