@@ -1,0 +1,34 @@
+name: weather
+on:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['weather/**', '.github/workflows/weather.yml']
+permissions:
+  contents: write
+concurrency: { group: weather, cancel-in-progress: false }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: 지난 값 가져오기
+        run: git clone -q --depth 1 -b data "https://github.com/$GITHUB_REPOSITORY.git" old || mkdir -p old
+      - name: 새 값 모으기
+        id: get
+        continue-on-error: true
+        env: { DATA_KEY: '${{ secrets.DATA_KEY }}' }
+        run: python3 weather/collect.py new old
+      - name: 올리기 (기록이 쌓이지 않게 늘 한 벌만 둔다)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd new && ls | wc -l
+          git init -q -b data && git add -A
+          git -c user.name=shwimpyo -c user.email=app@shwimpyo-app.github.io commit -q -m "날씨와 미세먼지"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" data
+      - if: steps.get.outcome == 'failure'
+        run: exit 1
