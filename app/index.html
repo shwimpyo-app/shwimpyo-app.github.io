@@ -250,6 +250,10 @@ details .card{box-shadow:none;border-radius:0}
 .seven{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.seven .tog{min-width:0;min-height:50px;font-size:17px;padding:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .tog{min-height:52px}
 .cand[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.menu{padding:4px 18px}
+.mrow{display:flex;align-items:center;gap:10px;width:100%;min-height:66px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;text-align:left}.mrow[hidden]{display:none}
+.mrow:first-child,.mrow[hidden]:first-child+.mrow,.mrow[hidden]:first-child+.mrow[hidden]+.mrow{border-top:0}
+.mrow span{flex:1;min-width:0}.mrow b{display:block;font-size:17px}.mrow small{display:block;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mrow i{font-style:normal;font-size:24px;color:var(--muted)}
 #wCity,#wStn{width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:17px;padding:0 12px;margin:4px 0 10px}
 #who{width:100%;min-height:52px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:17px;padding:0 14px;margin:4px 0 10px}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px}.chk input{width:22px;height:22px;accent-color:var(--accent)}
@@ -301,17 +305,50 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     </div>
   </main>
   <main id="p-set" hidden>
-    <div class="top"><button class="icon" id="closeSet" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="label2" style="font-size:20px;font-weight:700">설정</span></div>
+    <div class="top"><button class="icon" id="closeSet" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="label2" id="setT" style="font-size:20px;font-weight:700">설정</span></div>
+    <div id="setMenu">
     <div class="card">
       <h2>지금 내 근무</h2>
       <ul class="say" id="say"></ul>
       <button class="btn primary wide" id="openRule" style="min-height:54px;font-size:17px">근무·휴무 설정하기</button>
     </div>
+    <div class="card menu">
+      <button class="mrow" data-g="alarm" id="mAlarm" hidden><span><b>근무 알람</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="widget" id="mWidget" hidden><span><b>위젯 · 날씨 · 미세먼지</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="family"><span><b>가족에게 보여주기</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="work"><span><b>회사 사람에게 보내기</b><small></small></span><i>›</i></button>
+    </div>
+    <div class="card menu">
+      <button class="mrow" data-g="look"><span><b>화면 색</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="kinds"><span><b>근무 이름과 색</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="backup"><span><b>백업</b><small></small></span><i>›</i></button>
+      <button class="mrow" data-g="expert"><span><b>패턴 직접 만들기</b><small></small></span><i>›</i></button>
+    </div>
+    </div>
+    <section class="grp" data-grp="alarm" hidden>
     <div class="card" id="almCard" hidden>
       <h2>근무 알람</h2>
       <p class="hint" id="almHint"></p>
       <button class="btn primary wide" id="openAlarm" style="margin-top:0"></button>
     </div>
+    </section>
+    <section class="grp" data-grp="widget" hidden>
+    <div class="card" id="wCard" hidden>
+      <h2>홈 화면 위젯</h2>
+      <p class="hint">오늘 근무와 공휴일, 날씨, 미세먼지를 홈 화면에서 봐요. 날씨를 볼 지역을 고르세요.</p>
+      <select id="wCity" aria-label="날씨 지역"></select>
+      <div id="wStnBox" hidden><p class="hint" style="margin:2px 0 0">미세먼지를 볼 동네 측정소를 고르세요.</p><select id="wStn" aria-label="미세먼지 측정소"></select></div>
+      <button class="btn primary wide" id="wAdd" style="margin-top:0">홈 화면에 위젯 놓기</button>
+      <p class="hint" id="wSrc" style="margin:10px 0 0">날씨 자료: Open-Meteo.com<br>미세먼지는 측정소 값이 아니라 유럽 대기 예측(CAMS)으로 어림한 값이에요. 실제와 다를 수 있어요.</p>
+    </div>
+    <div class="card" id="wGet" hidden>
+      <h2>홈 화면 위젯</h2>
+      <p class="hint">위젯은 갤럭시용 앱에서만 돼요. ① 앱을 받아 설치하고 ② 지금 근무와 메모를 옮기세요.</p>
+      <a class="btn primary wide" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://github.com/shwimpyo-app/shwimpyo-app.github.io/releases/latest/download/shift.apk">① 앱 받기</a>
+      <button class="btn wide" id="wMove">② 설치한 앱으로 옮기기</button>
+    </div>
+    </section>
+    <section class="grp" data-grp="family" hidden>
     <div class="card">
       <h2>가족에게 보여주기</h2>
       <p class="hint"><b>내 근무가 보이는 링크</b>예요. 가족에게만 보내세요. 설치 없이 볼 수 있고, 고칠 수는 없어요.</p>
@@ -333,53 +370,47 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
         <p class="hint" style="margin:10px 0 0">열쇠는 이 폰에만 저장돼요. 다른 사람에게 보여주지 마세요.</p>
       </details>
     </div>
+    </section>
+    <section class="grp" data-grp="work" hidden>
     <div class="card">
       <h2>회사 사람에게 앱 보내기</h2>
       <p class="hint">앱 설치 링크만 보내요. <b>내 근무와 메모는 들어가지 않아요.</b> 받은 사람은 자기 근무를 넣어 써요.</p>
       <button class="btn primary wide" id="appCopy" style="margin-top:0">앱 링크 복사</button>
       <input type="text" id="appUrl" readonly aria-label="앱 링크" hidden style="width:100%;margin-top:8px;min-height:44px">
     </div>
-    <div class="card" id="wCard" hidden>
-      <h2>홈 화면 위젯</h2>
-      <p class="hint">오늘 근무와 공휴일, 날씨, 미세먼지를 홈 화면에서 봐요. 날씨를 볼 지역을 고르세요.</p>
-      <select id="wCity" aria-label="날씨 지역"></select>
-      <div id="wStnBox" hidden><p class="hint" style="margin:2px 0 0">미세먼지를 볼 동네 측정소를 고르세요.</p><select id="wStn" aria-label="미세먼지 측정소"></select></div>
-      <button class="btn primary wide" id="wAdd" style="margin-top:0">홈 화면에 위젯 놓기</button>
-      <p class="hint" id="wSrc" style="margin:10px 0 0">날씨 자료: Open-Meteo.com<br>미세먼지는 측정소 값이 아니라 유럽 대기 예측(CAMS)으로 어림한 값이에요. 실제와 다를 수 있어요.</p>
+    <div class="card">
+      <h2>동료에게 근무 방식 보내기</h2>
+      <p class="hint">근무 방식만 보내요. 내 메모와 바꾼 날은 들어가지 않아요.</p>
+      <button class="btn" id="shareBtn">링크 복사</button>
+      <input type="text" id="shareUrl" readonly aria-label="공유 링크" hidden>
     </div>
-    <div class="card" id="wGet" hidden>
-      <h2>홈 화면 위젯</h2>
-      <p class="hint">위젯은 갤럭시용 앱에서만 돼요. ① 앱을 받아 설치하고 ② 지금 근무와 메모를 옮기세요.</p>
-      <a class="btn primary wide" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://github.com/shwimpyo-app/shwimpyo-app.github.io/releases/latest/download/shift.apk">① 앱 받기</a>
-      <button class="btn wide" id="wMove">② 설치한 앱으로 옮기기</button>
-    </div>
+    </section>
+    <section class="grp" data-grp="look" hidden>
     <div class="card">
       <h2>화면 색</h2>
       <div class="themes" id="themes"></div>
       <div class="modes" id="modes"></div>
     </div>
-    <div class="card">
-      <h2>백업</h2>
-      <p class="hint">근무와 메모는 이 폰 안에만 있어요. 폰을 바꾸기 전에 파일로 저장해 두세요.</p>
-      <div class="row"><button class="btn" id="bkSave">파일로 저장</button><button class="btn" id="bkLoad">불러오기</button></div>
-      <input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
-    </div>
-    <details class="card" id="d-more"><summary>그 밖의 설정</summary>
-      <p class="hint" style="margin-top:8px">평소에는 안 쓰셔도 돼요.</p>
-    <details class="card" id="d-kinds"><summary>근무 이름과 색</summary>
+    </section>
+    <section class="grp" data-grp="kinds" hidden>
+    <div id="d-kinds">
     <div class="card">
       <h2>근무 종류</h2>
       <p class="hint">약칭은 1~2글자예요. 쉬는 날은 '휴무'에 체크하세요.</p>
       <div id="shiftEditor"></div>
       <button class="btn small" id="addShift">+ 근무 종류 추가</button>
     </div>
-    </details>
-    <div class="card" style="padding:12px 0">
-      <h2>동료에게 근무 방식 보내기</h2>
-      <p class="hint">근무 방식만 보내요. 내 메모와 바꾼 날은 들어가지 않아요.</p>
-      <button class="btn" id="shareBtn">링크 복사</button>
-      <input type="text" id="shareUrl" readonly aria-label="공유 링크" hidden>
     </div>
+    </section>
+    <section class="grp" data-grp="backup" hidden>
+    <div class="card">
+      <h2>백업</h2>
+      <p class="hint">근무와 메모는 이 폰 안에만 있어요. 폰을 바꾸기 전에 파일로 저장해 두세요.</p>
+      <div class="row"><button class="btn" id="bkSave">파일로 저장</button><button class="btn" id="bkLoad">불러오기</button></div>
+      <input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
+    </div>
+    </section>
+    <section class="grp" data-grp="expert" hidden>
     <details class="card" id="d-pattern"><summary>패턴 직접 입력</summary>
     <div class="card">
       <h2>반복 패턴</h2>
@@ -472,7 +503,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
       <div class="result" id="result" hidden></div>
     </div>
     </details>
-    </details>
+    </section>
   </main>
   <main id="p-alarm" hidden>
     <div class="top"><button class="icon" id="closeAlarm" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span style="font-size:20px;font-weight:700">근무 알람</span></div>
@@ -787,21 +818,43 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   /* ---------- 탭 ---------- */
   /* 폰의 뒤로 가기로 창과 설정이 닫히게 한다 */
   function show(l){
-    $('#p-home').hidden=l==='set'||l==='rule'||l==='alarm'; $('#p-set').hidden=l!=='set'; $('#p-rule').hidden=l!=='rule'; $('#p-alarm').hidden=l!=='alarm'; $('#almSheet').hidden=true; if(l==='alarm') renderAlarm(); $('#sheet').hidden=l!=='sheet';
+    $('#p-home').hidden=l.slice(0,3)==='set'||l==='rule'||l==='alarm'; $('#p-set').hidden=l.slice(0,3)!=='set'; showGroup(l.slice(4)); $('#p-rule').hidden=l!=='rule'; $('#p-alarm').hidden=l!=='alarm'; $('#almSheet').hidden=true; if(l==='alarm') renderAlarm(); $('#sheet').hidden=l!=='sheet';
     if(l!=='sheet') flushMemo();
   }
+  /* 설정은 짧은 목록이고, 누르면 그 묶음만 나온다. 묶음 이름은 'set:family' 처럼 붙인다 */
+  function showGroup(g){
+    if($('#p-set').hidden) return;
+    var n=g&&document.querySelector('.mrow[data-g="'+g+'"] b'); $('#setT').textContent=n?n.textContent:'설정';
+    $('#setMenu').hidden=!!g; document.querySelectorAll('.grp').forEach(function(x){x.hidden=x.dataset.grp!==g});
+    if(!g) renderMenu();
+  }
+  function renderMenu(){
+    function s(g,x){document.querySelector('.mrow[data-g="'+g+'"] small').textContent=x}
+    var city=''; try{city=NA?NA.city():''}catch(e){}
+    $('#mAlarm').hidden=$('#almCard').hidden; $('#mWidget').hidden=$('#wCard').hidden&&$('#wGet').hidden;
+    s('alarm',NA&&NA.alarmStatus?($('#almRow small').textContent||'주간·야간 따로 울리기'):'새 앱을 받으면 쓸 수 있어요');
+    s('widget',NA?(city||'날씨 지역을 골라 주세요'):'갤럭시용 앱 받기');
+    s('family',LIVE?'저절로 바뀌는 중':'내 근무가 보이는 링크'); s('work','앱 링크 · 근무 방식 링크');
+    s('look',THEMES[S.theme].n+' · '+({light:'밝게',dark:'어둡게'}[S.look]||'폰 설정대로')); s('kinds',S.shifts.map(function(x){return x.name}).join(', '));
+    s('backup','파일로 저장 · 불러오기'); s('expert','글자로 넣기 · 칸 칠하기 · 달력에서 찾기');
+  }
+  document.querySelectorAll('.mrow').forEach(function(b){b.addEventListener('click',function(){if(b.dataset.g==='alarm'&&NA&&NA.alarmStatus) openLayer('alarm'); else openGroup(b.dataset.g)})});
+  /* 목록 위에 한 겹 더 얹어서 폰의 뒤로 가기를 누르면 목록으로 돌아온다 */
+  function openGroup(g){try{if(layer()==='set') history.pushState({l:'set:'+g,d:2},''); else history.replaceState({l:'set:'+g,d:1},'')}catch(e){} show('set:'+g); window.scrollTo(0,0)}
   function layer(){return (history.state&&history.state.l)||''}
   function openLayer(l){try{if(layer()&&layer()!==l) history.replaceState({l:l},''); else if(!layer()) history.pushState({l:l},'')}catch(e){} show(l); if(l!=='sheet') window.scrollTo(0,0)}
-  function closeLayer(){if(layer()) history.back(); show('')}
+  function closeLayer(){var d=history.state&&history.state.d||1; if(layer()) history.go(-d); show('')}
   window.addEventListener('popstate',function(){show(layer())});
   $('#closeRule').addEventListener('click',function(){openLayer('set')});
   $('#ruleDone').addEventListener('click',function(){vy=now.getFullYear();vm=now.getMonth();renderLight();closeLayer();window.scrollTo(0,0)});
   $('#openSet').addEventListener('click',function(){openLayer('set')});
-  $('#closeSet').addEventListener('click',closeLayer);
+  $('#closeSet').addEventListener('click',function(){
+    if(layer().slice(0,4)!=='set:'){closeLayer();return}
+    if(history.state.d===2) history.back(); else history.replaceState({l:'set'},''); show('set'); window.scrollTo(0,0)});
   function gotoTab(k){
     if(k==='view'){closeLayer();window.scrollTo(0,0);return}
     if(k==='rules'){openLayer('rule');return}
-    openLayer('set'); $('#d-more').open=true; var d=$('#d-'+k); d.open=true; d.scrollIntoView();
+    if(!layer()) openLayer('set'); openGroup(k==='kinds'?k:'expert'); var d=$('#d-'+k); if('open' in d) d.open=true; d.scrollIntoView();
   }
 
   /* ---------- 근무 맞추기: 이번 주 근무와 쉬는 요일만 고른다 ---------- */
