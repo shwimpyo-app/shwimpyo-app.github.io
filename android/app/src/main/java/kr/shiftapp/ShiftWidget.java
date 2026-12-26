@@ -59,26 +59,63 @@ public class ShiftWidget extends AppWidgetProvider {
         c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, t, p);
     }
 
+    /** 날씨와 미세먼지는 따로 받는다. 한쪽이 실패해도 다른 쪽은 나온다. */
     private static synchronized boolean fetch(Context c) {
-        SharedPreferences p = prefs(c);
-        String lat = p.getString("lat", null), lon = p.getString("lon", null);
-        if (lat == null || lon == null || Math.abs(System.currentTimeMillis() - p.getLong("wtime", 0)) < 20 * 60000L) return false;
-        HttpURLConnection h = null;
+        boolean[] ok = new boolean[1];
+        Thread t = new Thread(() -> ok[0] = fetchDust(c));
+        t.start();
+        boolean w = fetchWeather(c);
+        try { t.join(9000); } catch (InterruptedException ignored) { }
+        return w | ok[0];
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         try {
-            h = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=7").openConnection();
             h.setConnectTimeout(4000);
             h.setReadTimeout(4000);
-            if (h.getResponseCode() != 200) return false;
+            if (h.getResponseCode() != 200) throw new java.io.IOException();
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
             try (InputStream in = h.getInputStream()) { for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n); }
-            JSONObject w = new JSONObject(o.toString("UTF-8"));
+            return o.toString("UTF-8");
+        } finally { h.disconnect(); }
+    }
+
+    private static boolean fetchDust(Context c) {
+        SharedPreferences p = prefs(c);
+        String lat = p.getString("lat", null), lon = p.getString("lon", null);
+        if (lat == null || lon == null || Math.abs(System.currentTimeMillis() - p.getLong("dtime", 0)) < 20 * 60000L) return false;
+        try {
+            JSONObject a = new JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon
+                + "&current=pm10,pm2_5&timezone=Asia%2FSeoul")).getJSONObject("current");
+            float pm10 = (float) a.getDouble("pm10"), pm25 = (float) a.getDouble("pm2_5");
+            if (!lat.equals(p.getString("lat", null))) return false;
+            p.edit().putFloat("pm10", pm10).putFloat("pm25", pm25).putLong("dtime", System.currentTimeMillis()).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** 우리나라 등급. 미세먼지와 초미세먼지 가운데 나쁜 쪽. 0 좋음 1 보통 2 나쁨 3 최악(매우나쁨) */
+    static int dust(float pm10, float pm25) {
+        int a = Math.round(pm10), b = Math.round(pm25);
+        return Math.max(a <= 30 ? 0 : a <= 80 ? 1 : a <= 150 ? 2 : 3, b <= 15 ? 0 : b <= 35 ? 1 : b <= 75 ? 2 : 3);
+    }
+    static final String[] DUST = {"좋음", "보통", "나쁨", "최악"};
+    static final int[] DUST_C = {0xff2f80ed, 0xff1f9d61, 0xffe8790c, 0xffe5484d};
+
+    private static boolean fetchWeather(Context c) {
+        SharedPreferences p = prefs(c);
+        String lat = p.getString("lat", null), lon = p.getString("lon", null);
+        if (lat == null || lon == null || Math.abs(System.currentTimeMillis() - p.getLong("wtime", 0)) < 20 * 60000L) return false;
+        try {
+            JSONObject w = new JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+                + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=7"));
             w.getJSONObject("current").getDouble("temperature_2m");
             if (!lat.equals(p.getString("lat", null))) return false;
             p.edit().putString("weather", w.toString()).putLong("wtime", System.currentTimeMillis()).apply();
             return true;
-        } catch (Exception e) { return false; } finally { if (h != null) h.disconnect(); }
+        } catch (Exception e) { return false; }
     }
 
     static synchronized void draw(Context c) {
@@ -119,6 +156,7 @@ public class ShiftWidget extends AppWidgetProvider {
     }
 
     static class Painter {
+        static final int RED = 0xffe5484d;
         final Bitmap bmp;
         private final Canvas cv;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -151,8 +189,9 @@ public class ShiftWidget extends AppWidgetProvider {
             String date = now.getMonthValue() + "월 " + now.getDayOfMonth() + "일 (" + WD[now.getDayOfWeek().getValue() - 1] + ")";
             text(date, x, y + 13, 13, muted, false, Paint.Align.LEFT);
             String name = t.optString("name");
-            float size = 30;
-            while (size > 16 && width(name, size, true) > W * .5f) size -= 1;
+            int air = pf.contains("pm10") && Math.abs(System.currentTimeMillis() - pf.getLong("dtime", 0)) < 3 * 3600000L ? dust(pf.getFloat("pm10", 0), pf.getFloat("pm25", 0)) : -1;
+            float size = 30, wide = air < 0 ? W * .5f : Math.min(W * .5f, W - 36 - 100 - 56);
+            while (size > 14 && width(name, size, true) > wide) size -= 1;
             text(name, x, y + 46, size, tint(color(t), .58f, ink), true, Paint.Align.LEFT);
             boolean off = t.optBoolean("off");
             String next = "";
@@ -171,22 +210,40 @@ public class ShiftWidget extends AppWidgetProvider {
                 day = w0.optJSONObject("daily");
                 if (Math.abs(System.currentTimeMillis() - pf.getLong("wtime", 0)) < 3 * 3600000L) cur = w0.optJSONObject("current");
             } catch (Exception ignored) { }
-            float r = W - 18;
+            float r = W - 18, right = 0;
             int k = dayIndex(day, now);
             if (city.isEmpty()) {
                 text("앱 설정에서", r, y + 30, 13, muted, false, Paint.Align.RIGHT);
                 text("날씨 지역을 골라 주세요", r, y + 48, 13, muted, false, Paint.Align.RIGHT);
             } else if (cur == null && k < 0) {
+                right = width(city, 13, false);
                 text(city, r, y + 13, 13, muted, false, Paint.Align.RIGHT);
                 text("날씨 받는 중", r, y + 40, 14, muted, false, Paint.Align.RIGHT);
             } else {
                 int code = cur != null ? cur.optInt("weather_code") : num(day, "weather_code", k);
                 String temp = cur != null ? Math.round(cur.optDouble("temperature_2m")) + "°" : num(day, "temperature_2m_max", k) + "°";
-                text(fit(city, 13, W * .35f) + " · " + word(code), r, y + 13, 13, muted, false, Paint.Align.RIGHT);
+                String sky = fit(city, 13, W * .35f) + " · " + word(code);
+                right = width(sky, 13, false);
+                text(sky, r, y + 13, 13, muted, false, Paint.Align.RIGHT);
                 text(temp, r, y + 46, 30, ink, true, Paint.Align.RIGHT);
-                text(icon(code, cur == null || cur.optInt("is_day", 1) == 1), r - width(temp, 30, true) - 8, y + 44, 24, ink, false, Paint.Align.RIGHT);
+                String ic = icon(code, cur == null || cur.optInt("is_day", 1) == 1);
+                float ix = r - width(temp, 30, true) - 8;
+                text(ic, ix, y + 44, 24, ink, false, Paint.Align.RIGHT);
+                if (air >= 0) {
+                    float ax = ix - width(ic, 24, false) - 10 - width("미세먼지", 11, false) / 2;
+                    text("미세먼지", ax, y + 30, 11, muted, false, Paint.Align.CENTER);
+                    text(DUST[air], ax, y + 47, 15, DUST_C[air], true, Paint.Align.CENTER);
+                }
                 if (k >= 0) text(num(day, "temperature_2m_min", k) + "° / " + num(day, "temperature_2m_max", k) + "°  ☂ " + num(day, "precipitation_probability_max", k) + "%", r, y + 68, 13, ink, false, Paint.Align.RIGHT);
                 say.append(", ").append(city).append(' ').append(word(code)).append(' ').append(temp);
+                if (air >= 0) say.append(", 미세먼지 ").append(DUST[air]);
+            }
+            JSONArray hd = hol(today);
+            if (hd != null) {
+                float hx = x + width(date, 13, false) + 7, room = r - right - 10 - hx;
+                boolean red = hd.optInt(1) == 0;
+                if (room > 30) text(fit(hd.optString(0), 13, room), hx, y + 13, 13, red ? RED : ink, false, Paint.Align.LEFT);
+                say.append(", 오늘 ").append(hd.optString(0));
             }
             if (!strip) return;
             float top = Math.max(y + 80, H - 96);
@@ -194,22 +251,32 @@ public class ShiftWidget extends AppWidgetProvider {
             cv.drawRect(18 * d, top * d, r * d, top * d + Math.max(1, den), p);
             int cols = W >= 300 ? 6 : 5;
             float cw = (W - 24) / cols;
+            // 앞으로 며칠 안에 공휴일이나 명절이 있을 때만 이름 줄을 끼운다
+            boolean names = false;
+            for (int i = 1; i <= cols; i++) { JSONArray a = hol(today + i); names |= a != null && a.optInt(1) <= 1; }
+            float a1 = names ? 14 : 18, a2 = names ? 19 : 24, a3 = names ? 40 : 48, a4 = names ? 35 : 41, a5 = names ? 70 : 67, a6 = names ? 86 : 84;
             for (int i = 0; i < cols; i++) {
                 LocalDate dt = now.plusDays(i + 1);
                 float cx = 12 + cw * i + cw / 2;
                 int wd = dt.getDayOfWeek().getValue();
-                text(WD[wd - 1] + " " + dt.getDayOfMonth(), cx, top + 18, 12, wd == 7 ? 0xffe5484d : wd == 6 ? 0xff4b7bec : muted, false, Paint.Align.CENTER);
+                JSONArray ho = hol(today + i + 1);
+                boolean red = ho != null && ho.optInt(1) == 0;
+                if (ho != null && ho.optInt(1) <= 1) {
+                    text(fit(ho.optString(0), 10, cw - 2), cx, top + 52, 10, red ? RED : ink, false, Paint.Align.CENTER);
+                    say.append(", ").append(dt.getDayOfMonth()).append("일 ").append(ho.optString(0));
+                }
+                text(WD[wd - 1] + " " + dt.getDayOfMonth(), cx, top + a1, 12, wd == 7 || red ? RED : wd == 6 ? 0xff4b7bec : muted, false, Paint.Align.CENTER);
                 JSONObject sh = shift(today + i + 1);
                 if (sh != null) {
                     p.setColor(tint(color(sh), .2f, bg));
                     float hw = Math.min(cw / 2 - 3, 21);
-                    cv.drawRoundRect((cx - hw) * d, (top + 24) * d, (cx + hw) * d, (top + 48) * d, 8 * d, 8 * d, p);
-                    text(sh.optString("short"), cx, top + 41, 14, tint(color(sh), .58f, ink), true, Paint.Align.CENTER);
+                    cv.drawRoundRect((cx - hw) * d, (top + a2) * d, (cx + hw) * d, (top + a3) * d, 8 * d, 8 * d, p);
+                    text(sh.optString("short"), cx, top + a4, 14, tint(color(sh), .58f, ink), true, Paint.Align.CENTER);
                 }
                 int j = dayIndex(day, dt);
                 if (j >= 0) {
-                    text(icon(num(day, "weather_code", j), true), cx, top + 67, 15, ink, false, Paint.Align.CENTER);
-                    text(num(day, "temperature_2m_min", j) + "/" + num(day, "temperature_2m_max", j) + "°", cx, top + 84, 11, muted, false, Paint.Align.CENTER);
+                    text(icon(num(day, "weather_code", j), true), cx, top + a5, 15, ink, false, Paint.Align.CENTER);
+                    text(num(day, "temperature_2m_min", j) + "/" + num(day, "temperature_2m_max", j) + "°", cx, top + a6, 11, muted, false, Paint.Align.CENTER);
                 }
             }
         }
@@ -225,6 +292,8 @@ public class ShiftWidget extends AppWidgetProvider {
             line = parse(a.optString(4), line); accent = parse(a.optString(6), accent);
         }
 
+        /** [이름, 종류]. 종류 0 은 공휴일, 1 은 명절처럼 많이 챙기는 날. 웹앱이 넘겨준다 */
+        private JSONArray hol(int n) { JSONObject h = st.optJSONObject("hol"); return h == null ? null : h.optJSONArray("" + n); }
         private JSONObject shift(int n) { return Shifts.at(st, n); }
         private int color(JSONObject s) { return parse(s.optString("color"), accent); }
         private static int parse(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }

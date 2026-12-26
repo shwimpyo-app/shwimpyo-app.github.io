@@ -30,6 +30,8 @@ def tap(pat, wait=30):
 for _ in range(60):
     if '1 received' in adb('shell', 'ping', '-c', '1', '-W', '1', 'shwimpyo-app.github.io'): break
     time.sleep(1)
+# 가상 기기의 홈 화면이 느려 뜨는 응답 없음 창은 숨기고, 우리 앱이 멈췄는지는 끝에서 기록으로 본다
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 print('지난 판:', adb('install', 'old.apk'))
 r = adb('install', '-r', 'shift.apk'); print('덮어 설치:', r)
 if 'Success' not in r: sys.exit(1)
@@ -65,6 +67,10 @@ shot('5_home')
 if not w: print('위젯이 안 보임', nodes()); print(adb('logcat', '-d', '-t', '200', '*:E')); sys.exit(1)
 print('위젯:', w)
 if '강릉' not in w[0]: print('날씨가 없음'); sys.exit(1)
+if not re.search('미세먼지 (좋음|보통|나쁨|최악)', find(r'야간, 다음 휴무 2일 뒤', 5)[0]): print('미세먼지가 없음', w); sys.exit(1)
+print('위젯 전체:', find(r'야간, 다음 휴무 2일 뒤', 5)[0])
+md = adb('shell', 'date', '+%m%d').strip()
+if '1226' <= md <= '1231' and '1일 새해 첫날' not in find(r'야간, 다음 휴무 2일 뒤', 5)[0]: print('위젯에 공휴일이 없음', w); sys.exit(1)
 crash = adb('logcat', '-d', '-b', 'crash')
 if 'kr.shiftapp' in crash: print(crash); sys.exit(1)
 
@@ -137,4 +143,5 @@ if playing(): bad('껐는데 소리가 남')
 print('4 재부팅 뒤에도 울리고 꺼짐')
 crash = adb('logcat', '-d', '-b', 'crash')
 if 'kr.shiftapp' in crash: print(crash); sys.exit(1)
+if 'ANR in kr.shiftapp' in adb('logcat', '-d', '-b', 'all', 'ActivityManager:E', '*:S'): bad('우리 앱이 멈춘 적이 있음')
 print('통과')

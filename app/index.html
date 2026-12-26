@@ -341,10 +341,10 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     </div>
     <div class="card" id="wCard" hidden>
       <h2>홈 화면 위젯</h2>
-      <p class="hint">오늘 근무와 날씨를 홈 화면에서 봐요. 날씨를 볼 지역을 고르세요.</p>
+      <p class="hint">오늘 근무와 공휴일, 날씨, 미세먼지를 홈 화면에서 봐요. 날씨를 볼 지역을 고르세요.</p>
       <select id="wCity" aria-label="날씨 지역"></select>
       <button class="btn primary wide" id="wAdd" style="margin-top:0">홈 화면에 위젯 놓기</button>
-      <p class="hint" style="margin:10px 0 0">날씨 자료: Open-Meteo.com</p>
+      <p class="hint" style="margin:10px 0 0">날씨 자료: Open-Meteo.com<br>미세먼지는 측정소 값이 아니라 유럽 대기 예측(CAMS)으로 어림한 값이에요. 실제와 다를 수 있어요.</p>
     </div>
     <div class="card" id="wGet" hidden>
       <h2>홈 화면 위젯</h2>
@@ -618,7 +618,10 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   S.pattern=S.pattern.filter(sh);
   /* 갤럭시용 앱 안에서 열렸을 때만 있는 통로. 위젯이 그릴 내용을 넘긴다 */
   var NA=window.ShiftNative||null, APK_READY=true;
-  function toNative(){if(NA&&!VIEW) try{NA.save(JSON.stringify(Object.assign({pal:THEMES[S.theme]},S)))}catch(e){}}
+  /* 위젯에 넘길 오늘부터 400일치 공휴일·기념일: 날마다 대표 이름 하나와 종류 */
+  function holNative(){var o={},i,h; for(i=0;i<=400;i++){h=hol(todayN+i)[0]; if(h) o[todayN+i]=[holName(h),h.k]} return o}
+  function holName(h){return h.t.replace(/^대체공휴일.*/,'대체휴일')}
+  function toNative(){if(NA&&!VIEW) try{NA.save(JSON.stringify(Object.assign({pal:THEMES[S.theme],hol:holNative()},S)))}catch(e){}}
   function save(){if(VIEW) return true; publishSoon(); try{localStorage.setItem(KEY,JSON.stringify(S));toNative();return true}catch(e){toast('저장이 안 됐어요. 크롬에서 열어 주세요');return false}}
 
   var brushId=S.shifts[0].id, patBrush=S.shifts[0].id, sheetN=null, found=null;
@@ -713,7 +716,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
       if(mode==='view'){ s=shiftAt(n); if(S.overrides[n]) cls+=' ovr'; }
       else { var mid=S.marks[n]; s=mid?sh(mid):null; }
       if(n===todayN) cls+=' today';
-      html+='<button class="'+cls+'" data-n="'+n+'" aria-label="'+(vm+1)+'월 '+d+'일'+(s?' '+esc(s.name):'')+(hs.length?', '+esc(holTxt(n)):'')+(nt?', 메모 있음':'')+'"><span class="num">'+d+'</span>'+(s?pill(s):'')+(hs.length?'<span class="hd k'+hs[0].k+'">'+esc(hs[0].t.replace(/^대체공휴일.*/,'대체휴일'))+'</span>':'')+(nt?'<span class="memo">'+esc(nt)+'</span>':'')+'</button>';
+      html+='<button class="'+cls+'" data-n="'+n+'" aria-label="'+(vm+1)+'월 '+d+'일'+(s?' '+esc(s.name):'')+(hs.length?', '+esc(holTxt(n)):'')+(nt?', 메모 있음':'')+'"><span class="num">'+d+'</span>'+(s?pill(s):'')+(hs.length?'<span class="hd k'+hs[0].k+'">'+esc(holName(hs[0]))+'</span>':'')+(nt?'<span class="memo">'+esc(nt)+'</span>':'')+'</button>';
     }
     el.innerHTML=html; if(mode==='view') renderDays();
   }

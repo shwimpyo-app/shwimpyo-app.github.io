@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String city() { return ShiftWidget.prefs(MainActivity.this).getString("city", ""); }
         @JavascriptInterface public void setCity(String name, double lat, double lon) {
             ShiftWidget.prefs(MainActivity.this).edit().putString("city", name).putString("lat", "" + lat).putString("lon", "" + lon)
-                .remove("weather").remove("wtime").apply();
+                .remove("weather").remove("wtime").remove("pm10").remove("pm25").remove("dtime").apply();
             ShiftWidget.refresh(MainActivity.this);
         }
         @JavascriptInterface public boolean addWidget() {
