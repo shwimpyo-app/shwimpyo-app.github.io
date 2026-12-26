@@ -10,9 +10,16 @@ def nodes():
     x = adb('shell', 'cat', '/sdcard/u.xml')
     return [(m[1], m[2], [int(v) for v in m.group(3, 4, 5, 6)]) for m in re.finditer(r'text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)]
 def find(pat, wait=30):
-    end = time.time() + wait
+    end = time.time() + wait; last = end + 60
     while True:
-        for t, c, b in nodes():
+        if time.time() > last: return None
+        ns = nodes()
+        # 가상 기기의 홈 화면 등이 느려서 뜬 창만 닫는다. 우리 앱이 멈춘 것은 그대로 실패로 둔다
+        if any("isn't responding" in t and '쉼표' not in t for t, c, b in ns):
+            for t, c, b in ns:
+                if t == 'Wait': print('가상 기기 응답 없음 창을 닫음'); adb('shell', 'input', 'tap', str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
+            time.sleep(2); end = max(end, time.time() + 15); continue
+        for t, c, b in ns:
             if (re.search(pat, t) or re.search(pat, c)) and b[3] > b[1]: return t or c, b
         if time.time() > end: return None
         time.sleep(1)
