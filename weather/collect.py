@@ -88,7 +88,10 @@ def city(k, p, old):
             P = g('POP', 0, 100)
             if P: e['pop'] = max(P)
             days[n] = e
-        if it: base = t.isoformat()
+        if it: base = max(base or '', t.isoformat())
+    # 실제 기온이 예보한 최저·최고를 넘으면 실제 값에 맞춘다
+    if cur and today in days and 'min' in days[today] and D.datetime.fromtimestamp(cur['at'] / 1000, KST).strftime('%Y-%m-%d') == today:
+        e = days[today] = dict(days[today]); e['min'] = min(e['min'], cur['temperature_2m']); e['max'] = max(e['max'], cur['temperature_2m'])
     if base: o['base'] = base
     o['days'] = [days[n] for n in sorted(days) if all(q in days[n] for q in ('min', 'max', 'code', 'pop'))]
     return k, o
@@ -106,7 +109,7 @@ def main():
         d, h = x['dataTime'].split(' ')   # 자정은 24:00 으로 온다
         t = D.datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=KST) + D.timedelta(hours=int(h[:2]))
         st[x['stationName']] = [a, b, int(t.timestamp() * 1000)]
-    with ThreadPoolExecutor(int(os.environ.get('N', 12))) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
+    with ThreadPoolExecutor(int(os.environ.get('N', 4))) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
     # 기상청 단기예보가 닿지 않는 닷새 뒤부터만 Open-Meteo 로 채운다
     ks = list(P); far = call('먼날', 'https://api.open-meteo.com/v1/forecast', {'latitude': ','.join(k.split('_')[0] for k in ks), 'longitude': ','.join(k.split('_')[1] for k in ks),
         'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'timezone': 'Asia/Seoul', 'forecast_days': 8}, key=False)
