@@ -1,6 +1,6 @@
 """기상청(단기예보)과 에어코리아(측정소 실시간) 값을 모아 지역마다 작은 파일 하나로 만든다.
 열쇠와 요청 주소는 절대 찍지 않는다. 받지 못한 값은 지난번 것을 그대로 두고, 앱이 시각을 보고 오래된 값을 버린다."""
-import collections, datetime as D, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import collections, datetime as D, http.client, json, math, os, sys, threading, time, urllib.error, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, OLD = sys.argv[1], sys.argv[2]
@@ -10,13 +10,26 @@ KMA = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/'
 AIR = 'https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty'
 stat = collections.Counter(); took = collections.defaultdict(list); START = time.time(); LIMIT = 150   # 초. 넘으면 더 묻지 않고 지난 값을 쓴다
 
+HOLD = threading.local()
+def fetch(url):
+    """연결을 끊지 않고 이어서 묻는다. 새 연결을 자주 만들면 정부 쪽 서버가 끊어 버린다."""
+    u = urllib.parse.urlsplit(url); c = getattr(HOLD, 'c', {}).get(u.netloc)
+    if c is None:
+        c = http.client.HTTPSConnection(u.netloc, timeout=8); HOLD.c = dict(getattr(HOLD, 'c', {}), **{u.netloc: c}); stat['연결'] += 1
+    try:
+        c.request('GET', u.path + '?' + u.query, headers={'User-Agent': 'weather-widget', 'Accept': 'application/json', 'Connection': 'keep-alive'}); r = c.getresponse(); b = r.read()
+        if r.status != 200: raise urllib.error.HTTPError('', r.status, '', None, None)
+        return json.loads(b.decode('utf-8'))
+    except urllib.error.HTTPError: raise
+    except Exception: c.close(); HOLD.c.pop(u.netloc, None); raise
+
 def call(tag, url, q, key=True, tries=3):
     for i in range(tries):
         if key and time.time() - START > LIMIT: stat[tag + ' 시간초과로 건너뜀'] += 1; return None
         t0 = time.time()
         try:
             u = url + '?' + urllib.parse.urlencode(dict(q, serviceKey=KEY) if key else q)
-            with urllib.request.urlopen(u, timeout=10) as r: j = json.loads(r.read().decode('utf-8'))
+            j = fetch(u)
             if not key: stat[tag + ' 됨'] += 1; return j
             c = j['response']['header']['resultCode']
             if c == '03': stat[tag + ' 자료없음'] += 1; return None
