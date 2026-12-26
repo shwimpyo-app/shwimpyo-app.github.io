@@ -232,12 +232,13 @@ details .card{box-shadow:none;border-radius:0}
 #cal .cell .ev.one{-webkit-line-clamp:1}#cal .cell .evn{font-size:11px;line-height:1.1;color:var(--muted);font-weight:700}
 #summary .evs{padding:0 20px 14px;font-size:16px}#summary .evs div{display:flex;gap:8px;align-items:baseline;overflow-wrap:anywhere}#summary .evs i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--e)}#summary .evs small{font-size:13px;opacity:.8}
 #evBox{border-top:1px solid var(--line);margin:4px 0 12px;padding-top:14px}#evBox h4{margin:0 0 8px;font-size:16px}
-#sheet.view #sheetOpts,#sheet.view #memo,#sheet.view #sheetReset{display:none}#sheet.view #evBox{border-top:0;padding-top:0}
+#sheet.view #sheetOpts,#sheet.view #memo,#sheet.view #sheetReset,#sheet.view #evHow{display:none}#sheet.view #evBox{border-top:0;padding-top:0}
 #vNow{margin:0 0 12px;font-size:16px;overflow-wrap:anywhere}#vNow b{font-size:18px}
 .evr{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;margin-bottom:6px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:inherit;font:inherit;font-size:16px;text-align:left}.evr.sel{border-color:var(--accent)}
 .evr i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--e)}.evr span{flex:1;overflow-wrap:anywhere}.evr small{flex:none;color:var(--muted);font-size:13px}
 #evQuick,#evCol{display:flex;gap:6px;margin:0 0 8px}#evQuick button{flex:1;min-width:0;min-height:44px;border:0;border-radius:12px;background:var(--soft);font-size:20px}
 #evCol button{flex:1;height:44px;border:0;background:transparent;display:grid;place-items:center}#evCol i{display:block;width:26px;height:26px;border-radius:50%;background:var(--e)}#evCol [aria-pressed="true"] i{box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--e)}
+.evhow{display:block;width:100%;min-height:44px;margin-top:8px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:15px;text-align:center}.evhow b{color:var(--accent)}
 #evBox input,#seeUrl{width:100%;min-height:50px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:16px;padding:0 14px;margin:0 0 8px}
 #sheetDay{margin:-4px 0 12px;font-size:15px}#summary .now .td{display:block;margin-top:4px}
 #cal .cell.today{outline:0;background:var(--soft)}
@@ -547,7 +548,6 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     <p id="sheetDay" class="hint" hidden></p>
     <p id="vNow" hidden></p>
     <div class="opts" id="sheetOpts"></div>
-    <textarea id="memo" maxlength="200" placeholder="메모 (예: 병원 3시, 잔업 2시간)" aria-label="메모"></textarea>
     <div id="evBox" hidden>
       <h4>같이 보는 일정</h4>
       <div id="evList"></div>
@@ -556,7 +556,9 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
       <div id="evCol"></div>
       <input type="text" id="evWho" maxlength="10" placeholder="내 이름 (예: 엄마)" aria-label="내 이름" autocomplete="off">
       <div class="row"><button class="btn" id="evDel" hidden>지우기</button><button class="btn wide" id="evAdd" style="margin:0;flex:1">일정 넣기</button></div>
+      <button class="evhow" id="evHow">아직 이 폰에만 있어요. <b>가족에게 보내기 ›</b></button>
     </div>
+    <textarea id="memo" maxlength="200" placeholder="나만 보는 메모 (예: 잔업 2시간)" aria-label="나만 보는 메모"></textarea>
     <div class="row">
       <button class="btn" id="sheetReset">원래 근무로</button>
       <button class="btn primary" id="sheetClose">완료</button>
@@ -691,7 +693,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   /* 위젯에 넘길 오늘부터 400일치 공휴일·기념일: 날마다 대표 이름 하나와 종류 */
   function holNative(){var o={},i,h; for(i=0;i<=400;i++){h=hol(todayN+i)[0]; if(h) o[todayN+i]=[holName(h),h.k]} return o}
   /* 같이 보는 일정과 방 주소. 위젯이 앱을 열지 않아도 새 일정을 받게 한다 */
-  function evNative(){if(!ROOM) return {}; var o={}; Object.keys(EVD).forEach(function(n){if(n>=todayN) o[n]=EVD[n].map(function(e){return [e.x,EVC[e.c]]})}); return {room:{i:ROOM.i,k:ROOM.k},ev:o,view:!!VIEW}}
+  function evNative(){if(!ROOM) return {}; var o={}; Object.keys(EVD).forEach(function(n){if(n>=todayN) o[n]=EVD[n].map(function(e){return [e.x,EVC[e.c]]})}); return shared()?{room:{i:ROOM.i,k:ROOM.k},ev:o,view:!!VIEW}:{ev:o}}
   function holName(h){return h.t.replace(/^대체공휴일.*/,'대체휴일')}
   function toNative(){if(NA&&(!VIEW||(!raw&&S.pattern.length))) try{NA.save(JSON.stringify(Object.assign({pal:THEMES[S.theme],hol:holNative()},evNative(),S)))}catch(e){}}
   function save(){if(VIEW) return true; publishSoon(); try{localStorage.setItem(KEY,JSON.stringify(S));toNative();return true}catch(e){toast('저장이 안 됐어요. 크롬에서 열어 주세요');return false}}
@@ -861,7 +863,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     $('#mAlarm').hidden=$('#almCard').hidden; $('#mWidget').hidden=$('#wCard').hidden&&$('#wGet').hidden;
     s('alarm',NA&&NA.alarmStatus?($('#almRow small').textContent||'주간·야간 따로 울리기'):'새 앱을 받으면 쓸 수 있어요');
     s('widget',NA?(city||'날씨 지역을 골라 주세요'):'갤럭시용 앱 받기');
-    s('family',ROOM?'같이 보는 중':LIVE?'저절로 바뀌는 중':'내 근무가 보이는 링크'); s('work','앱 링크 · 근무 방식 링크');
+    s('family',shared()?'같이 보는 중':LIVE?'저절로 바뀌는 중':'내 근무가 보이는 링크'); s('work','앱 링크 · 근무 방식 링크');
     s('look',THEMES[S.theme].n+' · '+({light:'밝게',dark:'어둡게'}[S.look]||'폰 설정대로')); s('kinds',S.shifts.map(function(x){return x.name}).join(', '));
     s('backup','파일로 저장 · 불러오기'); s('expert','글자로 넣기 · 칸 칠하기 · 달력에서 찾기');
   }
@@ -967,13 +969,13 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     f.text().then(importState).catch(function(){toast('백업 파일을 읽을 수 없어요')});
   });
   /* 백업에는 가족과 같이 보는 방 주소도 넣어 새 폰에서도 이어지게 한다 */
-  function packState(){return JSON.stringify(ROOM&&!VIEW?Object.assign({},S,{room:{i:ROOM.i,k:ROOM.k,m:!!ROOM.m}}):S)}
+  function packState(){return JSON.stringify(ROOM&&!VIEW?Object.assign({},S,{room:Object.assign({i:ROOM.i,k:ROOM.k,m:!!ROOM.m},ROOM.local?{items:EV.items}:{})}):S)}
   function importState(x){
     var d=JSON.parse(x), ok=function(id){return typeof id==='string'&&/^[a-z0-9]{1,20}$/.test(id)};
     if(!d||!Array.isArray(d.shifts)||!d.shifts.length||typeof d.anchor!=='number'||!Array.isArray(d.pattern)||!d.shifts.every(function(s){return s&&ok(s.id)})) throw 0;
     var go=function(){
       if(!save()) return;
-      if(roomOk(d.room)) localStorage.setItem(RKEY,JSON.stringify({i:d.room.i,k:d.room.k,m:!!d.room.m})); delete d.room;
+      if(roomOk(d.room)) localStorage.setItem(RKEY,JSON.stringify(Object.assign({i:d.room.i,k:d.room.k,m:!!d.room.m},d.room.items?{local:1}:{}))); if(roomOk(d.room)&&d.room.items){var its={}; Object.keys(d.room.items).forEach(function(k){try{if(/^[\w-]{8,24}$/.test(k)) its[k]=readEv(JSON.stringify(d.room.items[k]))}catch(e){}}); localStorage.setItem(EKEY,JSON.stringify({i:d.room.i,items:its,out:{},ok:1}))} delete d.room;
       d.setup=true; localStorage.setItem(KEY,JSON.stringify(d)); if(NA) NA.doneImport(); location.reload();
     };
     if(!S.setup){go();return}
@@ -1116,7 +1118,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     $('#memo').value=S.notes[sheetN]||'';
     $('#sheet').classList.toggle('view',!!VIEW); $('#vNow').hidden=!VIEW;
     if(VIEW) $('#vNow').innerHTML='<b>'+esc(cur?cur.name:'근무 없음')+'</b>'+(S.notes[sheetN]?'<br>'+esc(S.notes[sheetN]):'');
-    evSel=null; $('#evIn').value=''; $('#evBox').hidden=!ROOM; renderEv();
+    evSel=null; $('#evIn').value=''; $('#evBox').hidden=false; $('#evHow').hidden=shared(); $('#memo').placeholder=!ROOM||!ROOM.m?'나만 보는 메모 (예: 잔업 2시간)':'메모 (예: 병원 3시, 잔업 2시간)'; $('#memo').setAttribute('aria-label',!ROOM||!ROOM.m?'나만 보는 메모':'메모'); renderEv();
     openLayer('sheet');
   });
   function flushMemo(){
@@ -1340,16 +1342,16 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     return fetch('https://api.github.com'+path,{method:method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'}).then(function(r){if(!r.ok) throw r.status; return r.status===204?null:r.json()});
   }
   function saveLive(){try{if(LIVE) localStorage.setItem(LKEY,JSON.stringify(LIVE)); else localStorage.removeItem(LKEY)}catch(e){}}
-  function gistData(){var d=viewData(LIVE.m); if(ROOM) d.r={i:ROOM.i,k:ROOM.k}; return d}
+  function gistData(){var d=viewData(LIVE.m); if(shared()) d.r={i:ROOM.i,k:ROOM.k}; return d}
   function sig(){var d=gistData(); delete d.t; return JSON.stringify(d)}
   function renderLive(){
     $('#liveOn').hidden=$('#liveOff').hidden=!LIVE; $('#liveSet').hidden=!!LIVE;
     $('#liveHint').textContent=LIVE?'전에 보낸 링크도 그대로 쓸 수 있어요.':'이 링크는 지금 달력만 보여요. 근무를 고쳐도 안 바뀌고, 일정은 같이 쓸 수 없어요.';
-    $('#viewCopy').textContent=LIVE?'예전 자동 공유 링크 복사':'지금 달력만 보내는 링크 복사'; $('#roomOn').hidden=$('#roomOff').hidden=!ROOM||!!VIEW;
-    if(ROOM&&!VIEW){$('#whoMemo').checked=!!ROOM.m; $('#roomMsg').textContent=ROOM.err||Object.keys(EV.out).length?'아직 못 보냈어요. 인터넷에 연결되면 다시 보내요.':ROOM.last===roomSig()?'마지막으로 보냄: '+(ROOM.at||''):'보내는 중이에요.'}
-    if(LIVE){if(!ROOM) $('#whoMemo').checked=!!LIVE.m; $('#liveMsg').textContent=LIVE.err==='key'?'열쇠가 안 맞아요. 껐다가 새 열쇠로 다시 켜 주세요.':LIVE.last===sig()?'마지막으로 보냄: '+(LIVE.at||''):LIVE.err?'아직 못 보냈어요. 인터넷에 연결되면 다시 보내요.':'보내는 중이에요.'}
+    $('#viewCopy').textContent=LIVE?'예전 자동 공유 링크 복사':'지금 달력만 보내는 링크 복사'; $('#roomOn').hidden=$('#roomOff').hidden=!shared()||!!VIEW;
+    if(shared()&&!VIEW){$('#whoMemo').checked=!!ROOM.m; $('#roomMsg').textContent=ROOM.err||Object.keys(EV.out).length?'아직 못 보냈어요. 인터넷에 연결되면 다시 보내요.':ROOM.last===roomSig()?'마지막으로 보냄: '+(ROOM.at||''):'보내는 중이에요.'}
+    if(LIVE){if(!shared()) $('#whoMemo').checked=!!LIVE.m; $('#liveMsg').textContent=LIVE.err==='key'?'열쇠가 안 맞아요. 껐다가 새 열쇠로 다시 켜 주세요.':LIVE.last===sig()?'마지막으로 보냄: '+(LIVE.at||''):LIVE.err?'아직 못 보냈어요. 인터넷에 연결되면 다시 보내요.':'보내는 중이에요.'}
   }
-  function publishSoon(){if((!LIVE&&!ROOM)||VIEW) return; clearTimeout(pubT); pubT=setTimeout(pushAll,2500)}
+  function publishSoon(){if((!LIVE&&!shared())||VIEW) return; clearTimeout(pubT); pubT=setTimeout(pushAll,2500)}
   function pushAll(){pubT=0; publish(); roomPush()}
   function publish(){
     if(!LIVE||VIEW||pubBusy||!S.setup||!S.pattern.length) return;
@@ -1414,7 +1416,7 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   /* 바뀐 것을 하나씩 보낸다. 못 보낸 것은 폰에 남겨 두고 연결되면 다시 보낸다 */
   var pushBusy=false, pushT=0;
   function roomPush(){
-    var R=ROOM; if(!R||pushBusy) return;
+    var R=ROOM; if(!R||R.local||pushBusy) return;
     /* 새로 만든 방이 아니면, 방이 아직 있는 것을 본 뒤에만 보낸다. 다른 폰에서 끈 방을 되살리지 않게 */
     if(!VIEW&&!R.fresh&&!gotAll) return;
     var own=!VIEW&&S.setup&&S.pattern.length, s=own?roomSig():'', id, job;
@@ -1436,14 +1438,14 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   /* 주인의 다른 폰에서 껐을 때: 정말 없는지 한 번 더 보고 이 폰에서도 끈다 */
   function roomLost(R){
     if(R.fresh) return;
-    fetch(DB+R.i+'/s.json').then(function(r){if(!r.ok) throw 0;return r.json()}).then(function(d){if(d===null&&ROOM===R&&!R.fresh){roomClear();toast('다른 폰에서 같이 보기를 껐어요')}}).catch(function(){});
+    fetch(DB+R.i+'/s.json').then(function(r){if(!r.ok) throw 0;return r.json()}).then(function(d){if(d===null&&ROOM===R&&!R.fresh){roomClear();toast('다른 폰에서 같이 보기를 껐어요')}}).catch(function(){wait(function(){if(ROOM===R) roomLost(R)},5000)});
   }
   function roomGone(){$('#viewBar small').textContent='공유가 꺼졌어요'}
 
   /* 상대가 바꾼 것을 바로 받는다. 화면을 보고 있을 때만 이어 둔다 */
   var es=null, esT=0, inQ=Promise.resolve(), synced=false, gotAll=false;
   function roomOpen(){
-    if(!ROOM||es||document.hidden) return; clearTimeout(esT);
+    if(!shared()||es||document.hidden) return; clearTimeout(esT);
     var R=ROOM, me=es=new EventSource(DB+R.i+'.json');
     me.addEventListener('put',function(e){
       var d; try{d=JSON.parse(e.data)}catch(x){return}
@@ -1486,6 +1488,9 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
     }).then(function(){roomPush()});
   }
 
+  /* 가족에게 링크를 보내기 전에는 일정이 이 폰에만 있다(local). 링크를 만들 때 한꺼번에 올린다 */
+  function shared(){return !!ROOM&&!ROOM.local}
+  function newRoom(){ROOM={i:rnd(32),k:rnd(32),m:$('#whoMemo').checked,local:1}; gotAll=false; EV={i:ROOM.i,items:{},out:{},ok:1}; saveEv(); saveRoom()}
   /* 화면에 그리기 */
   function evIndex(){EVD={}; Object.keys(EV.items).forEach(function(k){var e=EV.items[k]; (EVD[e.n]=EVD[e.n]||[]).push({id:k,x:e.x,c:e.c,b:e.b,t:e.t})}); Object.keys(EVD).forEach(function(n){EVD[n].sort(function(a,b){return a.t-b.t||(a.id<b.id?-1:1)})})}
   function evCell(n){
@@ -1496,21 +1501,23 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   function myName(){if(!VIEW) return S.who||''; try{return localStorage.getItem('shiftapp-me-v1')||''}catch(e){return ''}}
   var evSel=null, evC=0; try{evC=Number(localStorage.getItem('shiftapp-evc'))||0}catch(e){} if(!EVC[evC]) evC=0;
   function renderEv(){
-    if(!ROOM||sheetN===null) return; var l=EVD[sheetN]||[];
+    if(sheetN===null) return; var l=EVD[sheetN]||[];
     if(evSel&&!EV.items[evSel]) evSel=null;
-    $('#evList').innerHTML=l.map(function(e){return '<button class="evr'+(e.id===evSel?' sel':'')+'" data-e="'+esc(e.id)+'" style="--e:'+EVC[e.c]+'"><i></i><span>'+esc(e.x)+'</span><small>'+esc(e.b)+(EV.out[e.id]?' · 보내는 중':'')+'</small></button>'}).join('');
+    $('#evList').innerHTML=l.map(function(e){return '<button class="evr'+(e.id===evSel?' sel':'')+'" data-e="'+esc(e.id)+'" style="--e:'+EVC[e.c]+'"><i></i><span>'+esc(e.x)+'</span><small>'+esc(e.b)+(EV.out[e.id]&&shared()?' · 보내는 중':'')+'</small></button>'}).join('');
     $('#evCol').innerHTML=EVC.map(function(c,i){return '<button data-c="'+i+'" aria-label="'+EVN[i]+'" aria-pressed="'+(i===evC)+'" style="--e:'+c+'"><i></i></button>'}).join('');
     $('#evAdd').textContent=evSel?'고친 일정 저장':'일정 넣기'; $('#evDel').hidden=!evSel;
-    if(document.activeElement!==$('#evWho')){$('#evWho').value=myName();$('#evWho').hidden=!!myName()}
+    if(document.activeElement!==$('#evWho')){$('#evWho').value=myName();$('#evWho').hidden=!shared()||!!myName()}
   }
   function evAdd(quiet){
-    if(!ROOM||sheetN===null) return; var x=$('#evIn').value.trim(), old=evSel&&EV.items[evSel], id=evSel;
+    if(sheetN===null) return; var x=$('#evIn').value.trim(), old=evSel&&EV.items[evSel], id=evSel;
     if(!x){if(!quiet){toast('일정을 써 주세요');$('#evIn').focus()} return}
     if(old&&old.x===x&&old.c===evC){evSel=null;$('#evIn').value='';if(!quiet) renderEv();return}
+    if(!ROOM){if(VIEW) return; newRoom()}
     if(!old) id=rnd(9);
     EV.items[id]={n:sheetN,x:x,c:evC,b:old?old.b:myName(),t:old?old.t:Date.now()}; evSave(id);
   }
   function evSave(id){EV.out[id]=1; evSel=null; $('#evIn').value=''; saveEv(); evIndex(); evDraw(); roomPush()}
+  $('#evHow').addEventListener('click',function(){openLayer('set');openGroup('family');toast('가족용 링크를 복사해 보내면 일정도 같이 보여요')});
   $('#evAdd').addEventListener('click',function(){evAdd()});
   $('#evIn').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing){e.preventDefault();evAdd()}});
   $('#evDel').addEventListener('click',function(){if(!evSel) return; var id=evSel; delete EV.items[id]; evSave(id); toast('지웠어요')});
@@ -1527,7 +1534,8 @@ input,select,textarea,.field input[type=text],.field input[type=date],.field inp
   $('#roomCopy').addEventListener('click',function(){
     if(VIEW) return;
     if(!S.setup||!S.pattern.length){toast('근무를 먼저 맞춰 주세요');return}
-    if(!ROOM){ROOM={i:rnd(32),k:rnd(32),m:$('#whoMemo').checked,fresh:1}; gotAll=false; EV={i:ROOM.i,items:{},out:{},ok:1}; saveEv(); saveRoom(); renderLive(); roomPush(); publishSoon(); wait(roomOpen,1500)}
+    if(!ROOM) newRoom();
+    if(ROOM.local){delete ROOM.local; ROOM.fresh=1; ROOM.m=$('#whoMemo').checked; EV.out={}; Object.keys(EV.items).forEach(function(k){if(!EV.items[k].b) EV.items[k].b=S.who||''; EV.out[k]=1}); saveEv(); saveRoom(); evIndex(); evDraw(); renderLive(); roomPush(); publishSoon(); wait(roomOpen,1500)}
     copyText(roomLink(),'링크를 복사했어요. 가족에게만 보내세요');
   });
   $('#roomOff').addEventListener('click',function(){

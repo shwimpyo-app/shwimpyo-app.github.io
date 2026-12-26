@@ -24,7 +24,7 @@ class Room {
         SharedPreferences.Editor e = ShiftWidget.prefs(c).edit().putString("state", state);
         try {
             JSONObject s = new JSONObject(state);
-            if (s.has("room") && s.has("ev")) e.putString("ev", s.getJSONObject("ev").toString()); else e.remove("ev");
+            if (s.has("ev")) e.putString("ev", s.getJSONObject("ev").toString()); else e.remove("ev");
         } catch (Exception x) { e.remove("ev"); }
         e.apply();
     }

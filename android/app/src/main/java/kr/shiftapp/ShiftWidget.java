@@ -248,10 +248,9 @@ public class ShiftWidget extends AppWidgetProvider {
                 JSONObject n = shift(today + i);
                 if (n != null && n.optBoolean("off") != off) { next = (off ? "다음 출근 " : "다음 휴무 ") + (i == 1 ? "내일" : i + "일 뒤"); break; }
             }
-            String note = st.optJSONObject("notes") == null ? "" : st.optJSONObject("notes").optString("" + today);
-            JSONArray te = evs.optJSONArray("" + today);
+            JSONArray te = plans(today);
             say.append(date).append(' ').append(name).append(", ").append(next);
-            if (te == null) text(fit(note.isEmpty() ? next : note, 13, W * .55f), x, y + 68, 13, ink, false, Paint.Align.LEFT);
+            if (te == null) text(fit(next, 13, W * .55f), x, y + 68, 13, ink, false, Paint.Align.LEFT);
             else {
                 StringBuilder all = new StringBuilder();
                 for (int i = 0; i < te.length(); i++) all.append(i > 0 ? ", " : "").append(te.optJSONArray(i).optString(0));
@@ -307,13 +306,30 @@ public class ShiftWidget extends AppWidgetProvider {
             }
             if (!strip) return;
             float top = Math.max(y + 80, H - 96);
+            // 위젯을 크게 늘려 가운데가 비면 다가오는 일정을 적는다
+            int rows = (int) ((top - y - 80 - 24) / 23), used = 0;
+            if (rows > 0) for (int n = today; n <= today + 60 && used < rows; n++) {
+                JSONArray a = plans(n);
+                LocalDate dt = LocalDate.ofEpochDay(n);
+                for (int i = 0; a != null && i < a.length() && used < rows; i++) {
+                    if (used == 0) text("다가오는 일정", x, y + 96, 12, muted, false, Paint.Align.LEFT);
+                    float ly = y + 118 + 23 * used++;
+                    int ec = parse(a.optJSONArray(i).optString(1), muted);
+                    if (i == 0) text(n == today ? "오늘" : dt.getMonthValue() + "/" + dt.getDayOfMonth() + " " + WD[dt.getDayOfWeek().getValue() - 1], x, ly, 14, muted, false, Paint.Align.LEFT);
+                    p.setColor(ec);
+                    cv.drawCircle((x + 66) * d, (ly - 5) * d, 4 * d, p);
+                    String t1 = fit(a.optJSONArray(i).optString(0), 15, W - 18 - x - 78);
+                    text(t1, x + 78, ly, 15, ink, false, Paint.Align.LEFT);
+                    say.append(used == 1 ? ", 다가오는 일정 " : ", ").append(dt.getDayOfMonth()).append("일 ").append(t1);
+                }
+            }
             p.setColor(line);
             cv.drawRect(18 * d, top * d, r * d, top * d + Math.max(1, den), p);
             int cols = W >= 300 ? 6 : 5;
             float cw = (W - 24) / cols;
             // 앞으로 며칠 안에 공휴일이나 같이 보는 일정이 있을 때만 이름 줄을 끼운다. 같은 날이면 일정을 쓰고, 공휴일은 빨간 날짜로 남는다
             boolean names = false;
-            for (int i = 1; i <= cols; i++) { JSONArray a = hol(today + i); names |= (a != null && a.optInt(1) <= 1) || evs.has("" + (today + i)); }
+            for (int i = 1; i <= cols; i++) { JSONArray a = hol(today + i); names |= (a != null && a.optInt(1) <= 1) || plans(today + i) != null; }
             float a1 = names ? 14 : 18, a2 = names ? 19 : 24, a3 = names ? 40 : 48, a4 = names ? 35 : 41, a5 = names ? 70 : 67, a6 = names ? 86 : 84;
             for (int i = 0; i < cols; i++) {
                 LocalDate dt = now.plusDays(i + 1);
@@ -321,7 +337,7 @@ public class ShiftWidget extends AppWidgetProvider {
                 int wd = dt.getDayOfWeek().getValue();
                 JSONArray ho = hol(today + i + 1);
                 boolean red = ho != null && ho.optInt(1) == 0;
-                JSONArray de = evs.optJSONArray("" + (today + i + 1));
+                JSONArray de = plans(today + i + 1);
                 if (de != null) {
                     int ec = parse(de.optJSONArray(0).optString(1), accent);
                     String more = de.length() > 1 ? "+" + (de.length() - 1) : "", et = fit(de.optJSONArray(0).optString(0), 10, cw - 8 - width(more, 10, false)) + more;
@@ -364,6 +380,15 @@ public class ShiftWidget extends AppWidgetProvider {
 
         /** [이름, 종류]. 종류 0 은 공휴일, 1 은 명절처럼 많이 챙기는 날. 웹앱이 넘겨준다 */
         private JSONArray hol(int n) { JSONObject h = st.optJSONObject("hol"); return h == null ? null : h.optJSONArray("" + n); }
+        /** 그날의 같이 보는 일정과 내 메모 [[글, 색], ...]. 없으면 null */
+        private JSONArray plans(int n) {
+            JSONArray out = new JSONArray(), a = evs.optJSONArray("" + n);
+            for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONArray(i) != null) out.put(a.optJSONArray(i));
+            JSONObject m = st.optJSONObject("notes");
+            String note = m == null ? "" : m.optString("" + n).trim().replaceAll("\\s+", " ");
+            if (!note.isEmpty()) out.put(new JSONArray().put(note).put(""));
+            return out.length() == 0 ? null : out;
+        }
         private JSONObject shift(int n) { return Shifts.at(st, n); }
         private int color(JSONObject s) { return parse(s.optString("color"), accent); }
         private static int parse(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
