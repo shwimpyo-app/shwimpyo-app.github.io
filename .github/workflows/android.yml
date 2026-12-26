@@ -1,0 +1,56 @@
+name: android
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: APK 만들기
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEYSTORE_FILE: ${{ runner.temp }}/key.p12
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          gradle --no-daemon assembleRelease
+          rm -f "$KEYSTORE_FILE"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/shift.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: shift.apk }
+      - name: 가상 기기 준비
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 지난 판 받기 (덮어 설치 시험용)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release download --pattern shift.apk --output old.apk || cp shift.apk old.apk
+      - name: 가상 기기에서 시험
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -dns-server 8.8.8.8
+          script: python3 android/test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }
+      - name: 내려받기 주소에 올리기
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "v${{ github.run_number }}" shift.apk --title "쉼표 1.${{ github.run_number }}" --notes "갤럭시용 근무 달력과 위젯" --latest

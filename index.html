@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>쉼표 설치하기</title>
+<meta property="og:title" content="쉼표 · 교대 근무 달력">
+<meta property="og:description" content="내 근무와 휴무를 한눈에. 눌러서 설치하세요.">
+<meta property="og:image" content="https://shwimpyo-app.github.io/icon-512.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f6fb;--sf:#fff;--ink:#1c2333;--mu:#667089;--ac:#4257d6;--ai:#fff;--so:#eef1f9;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#10131b;--sf:#1a1f2b;--ink:#eceff7;--mu:#9ba5bb;--ac:#93a4ff;--ai:#10131b;--so:#242b3b}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+main{max-width:480px;margin:0 auto;padding:36px 16px 48px}
+header{text-align:center;margin-bottom:22px}header img{width:92px;height:92px;border-radius:25px;display:block;margin:0 auto 12px}
+h1{font-size:28px;margin:0}header p{margin:4px 0 0;color:var(--mu)}
+section{background:var(--sf);border-radius:22px;padding:20px 18px;margin-bottom:14px}h2{font-size:19px;margin:0 0 6px}
+ol{margin:10px 0 0;padding-left:24px}li{margin-bottom:10px}small,.m{color:var(--mu);font-size:15px}
+a.b{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;background:var(--ac);color:var(--ai);font-weight:700;text-decoration:none;font-size:18px;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon-192.png" alt=""><h1>쉼표</h1><p>주간·야간·휴무를 보는 교대 근무 달력</p></header>
+  <section id="kakao" hidden><h2 id="kt"></h2><p class="m" style="margin:0">카톡 안에서는 설치할 수 없어요.</p><a class="b" id="ext">브라우저로 열기</a></section>
+  <section id="android" hidden>
+    <h2>갤럭시</h2>
+    <a class="b" href="https://github.com/shwimpyo-app/shwimpyo-app.github.io/releases/latest/download/shift.apk">앱 받기</a>
+    <ol>
+      <li>받은 파일을 열고 <b>설치</b>를 누르세요. "이 출처 허용"을 물으면 켜 주세요.</li>
+      <li>설치가 막히면 폰 설정 → 보안 및 개인정보 보호 → <b>보안 위험 자동 차단</b>을 잠깐 끄고, 설치한 뒤 다시 켜세요.</li>
+      <li>쉼표를 열고 이번 주 근무와 쉬는 요일을 고르세요.</li>
+    </ol>
+    <p class="m" style="margin:0">플레이스토어 앱이 아니라서 경고가 나올 수 있어요. 근무별 알람은 제대로 울리는 걸 볼 때까지 쓰던 알람도 같이 켜 두세요.</p>
+  </section>
+  <section id="iphone" hidden>
+    <h2>아이폰</h2>
+    <a class="b" href="app/">사파리에서 쉼표 열기</a>
+    <ol>
+      <li>위 버튼으로 쉼표를 연 다음, 공유 버튼을 눌러 <b>홈 화면에 추가</b>하세요.</li>
+      <li>홈 화면에 생긴 <b>쉼표</b>를 열고 이번 주 근무와 쉬는 요일을 고르세요.</li>
+    </ol>
+    <p class="m" style="margin:0">아이폰에서는 근무별 알람과 위젯이 안 돼요.</p>
+  </section>
+  <p class="m" style="text-align:center">가입이 필요 없고, 넣은 근무와 메모는 내 폰에만 저장돼요.</p>
+</main>
+<script>
+var ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1), and=/Android/.test(ua), k=/KAKAOTALK/i.test(ua), $=function(x){return document.getElementById(x)};
+if(k){
+  $('kakao').hidden=false; $('kt').textContent=(ios?'사파리':'크롬')+'에서 열어 주세요';
+  $('ext').href='kakaotalk://web/openExternal?url='+encodeURIComponent(new URL(ios?'app/':'./',location.href).href);
+} else { $('android').hidden=ios; $('iphone').hidden=and; }
+</script>
+</body>
+</html>

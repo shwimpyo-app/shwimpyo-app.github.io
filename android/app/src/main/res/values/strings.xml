@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">쉼표</string>
+    <string name="widget">근무와 날씨</string>
+    <string name="widget_desc">오늘 근무, 다음 휴무, 날씨를 보여줘요</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

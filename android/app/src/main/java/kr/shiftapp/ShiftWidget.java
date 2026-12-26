@@ -1,0 +1,257 @@
+package kr.shiftapp;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.widget.RemoteViews;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** 오늘 근무 + 날씨 위젯. 크기에 맞춰 그림 한 장으로 그린다. */
+public class ShiftWidget extends AppWidgetProvider {
+    static final String TICK = "kr.shiftapp.TICK";
+    static final String[] WD = {"월", "화", "수", "목", "금", "토", "일"};
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("shift", Context.MODE_PRIVATE); }
+    static int[] ids(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, ShiftWidget.class)); }
+
+    @Override public void onReceive(Context c, Intent i) {
+        String a = i.getAction();
+        if (AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED.equals(a)) { draw(c); return; }
+        if (AppWidgetManager.ACTION_APPWIDGET_DELETED.equals(a) || AppWidgetManager.ACTION_APPWIDGET_DISABLED.equals(a)) { super.onReceive(c, i); return; }
+        Context app = c.getApplicationContext();
+        draw(app);
+        if (ids(app).length == 0) return;
+        nextMidnight(app);
+        PendingResult r = goAsync();
+        new Thread(() -> { try { if (fetch(app)) draw(app); } finally { r.finish(); } }).start();
+    }
+
+    /** 앱을 열었을 때: 바로 그리고 날씨가 오래됐으면 새로 받는다. */
+    static void refresh(Context c) {
+        Context app = c.getApplicationContext();
+        if (ids(app).length == 0) return;
+        nextMidnight(app);
+        new Thread(() -> { draw(app); if (fetch(app)) draw(app); }).start();
+    }
+
+    private static void nextMidnight(Context c) {
+        long t = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 5000;
+        PendingIntent p = PendingIntent.getBroadcast(c, 1, new Intent(c, ShiftWidget.class).setAction(TICK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, t, p);
+    }
+
+    private static synchronized boolean fetch(Context c) {
+        SharedPreferences p = prefs(c);
+        String lat = p.getString("lat", null), lon = p.getString("lon", null);
+        if (lat == null || lon == null || Math.abs(System.currentTimeMillis() - p.getLong("wtime", 0)) < 20 * 60000L) return false;
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+                + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=7").openConnection();
+            h.setConnectTimeout(4000);
+            h.setReadTimeout(4000);
+            if (h.getResponseCode() != 200) return false;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            try (InputStream in = h.getInputStream()) { for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n); }
+            JSONObject w = new JSONObject(o.toString("UTF-8"));
+            w.getJSONObject("current").getDouble("temperature_2m");
+            if (!lat.equals(p.getString("lat", null))) return false;
+            p.edit().putString("weather", w.toString()).putLong("wtime", System.currentTimeMillis()).apply();
+            return true;
+        } catch (Exception e) { return false; } finally { if (h != null) h.disconnect(); }
+    }
+
+    static synchronized void draw(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        for (int id : ids(c)) {
+            Bundle o = m.getAppWidgetOptions(id);
+            boolean land = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+            int w = o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            int h = o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            if (w <= 0) w = 330;
+            if (h <= 0) h = 180;
+            StringBuilder say = new StringBuilder();
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+            v.setImageViewBitmap(R.id.img, new Painter(c, Math.min(w, 700), Math.min(h, 500), say).bmp);
+            v.setContentDescription(R.id.img, say.toString());
+            v.setOnClickPendingIntent(R.id.img, PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE));
+            m.updateAppWidget(id, v);
+        }
+    }
+
+    static String icon(int code, boolean day) {
+        if (code == 0) return day ? "☀️" : "🌙";
+        if (code <= 2) return day ? "⛅" : "☁️";
+        if (code == 3) return "☁️";
+        if (code <= 48) return "🌫️";
+        if (code >= 95) return "⛈️";
+        if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "❄️";
+        return "🌧️";
+    }
+    static String word(int code) {
+        if (code == 0) return "맑음";
+        if (code <= 2) return "구름 조금";
+        if (code == 3) return "흐림";
+        if (code <= 48) return "안개";
+        if (code >= 95) return "천둥번개";
+        if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "눈";
+        return "비";
+    }
+
+    static class Painter {
+        final Bitmap bmp;
+        private final Canvas cv;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final float d;
+        private JSONObject st;
+        private int bg = 0xffffffff, ink = 0xff1c2333, muted = 0xff667089, line = 0xffe6e9f1, accent = 0xff4257d6;
+
+        Painter(Context c, int w, int h, StringBuilder say) {
+            float den = Math.min(c.getResources().getDisplayMetrics().density, 3f);
+            float s = Math.max(.72f, Math.min(1.3f, Math.min(w / 330f, h >= 140 ? h / 190f : h / 92f)));
+            d = den * s;
+            bmp = Bitmap.createBitmap(Math.round(w * den), Math.round(h * den), Bitmap.Config.ARGB_8888);
+            cv = new Canvas(bmp);
+            float W = w / s, H = h / s;
+            SharedPreferences pf = prefs(c);
+            try { st = new JSONObject(pf.getString("state", "{}")); } catch (Exception e) { st = new JSONObject(); }
+            palette(c);
+            p.setColor(bg);
+            cv.drawRoundRect(0, 0, bmp.getWidth(), bmp.getHeight(), 24 * den, 24 * den, p);
+            int today = (int) LocalDate.now().toEpochDay();
+            JSONObject t = st.optBoolean("setup") ? shift(today) : null;
+            if (t == null) {
+                text("앱을 열어 근무를 맞춰 주세요", W / 2, H / 2 + 5, 16, ink, true, Paint.Align.CENTER);
+                say.append("앱을 열어 근무를 맞춰 주세요");
+                return;
+            }
+            boolean strip = h >= 140;
+            float x = 18, y = strip ? 14 : Math.max(8, (H - 76) / 2);
+            LocalDate now = LocalDate.now();
+            String date = now.getMonthValue() + "월 " + now.getDayOfMonth() + "일 (" + WD[now.getDayOfWeek().getValue() - 1] + ")";
+            text(date, x, y + 13, 13, muted, false, Paint.Align.LEFT);
+            String name = t.optString("name");
+            float size = 30;
+            while (size > 16 && width(name, size, true) > W * .5f) size -= 1;
+            text(name, x, y + 46, size, tint(color(t), .58f, ink), true, Paint.Align.LEFT);
+            boolean off = t.optBoolean("off");
+            String next = "";
+            for (int i = 1; i <= 60; i++) {
+                JSONObject n = shift(today + i);
+                if (n != null && n.optBoolean("off") != off) { next = (off ? "다음 출근 " : "다음 휴무 ") + (i == 1 ? "내일" : i + "일 뒤"); break; }
+            }
+            String note = st.optJSONObject("notes") == null ? "" : st.optJSONObject("notes").optString("" + today);
+            text(fit(note.isEmpty() ? next : note, 13, W * .55f), x, y + 68, 13, ink, false, Paint.Align.LEFT);
+            say.append(date).append(' ').append(name).append(", ").append(next);
+
+            JSONObject cur = null, day = null;
+            String city = pf.getString("city", "");
+            try {
+                JSONObject w0 = new JSONObject(pf.getString("weather", "{}"));
+                day = w0.optJSONObject("daily");
+                if (Math.abs(System.currentTimeMillis() - pf.getLong("wtime", 0)) < 3 * 3600000L) cur = w0.optJSONObject("current");
+            } catch (Exception ignored) { }
+            float r = W - 18;
+            int k = dayIndex(day, now);
+            if (city.isEmpty()) {
+                text("앱 설정에서", r, y + 30, 13, muted, false, Paint.Align.RIGHT);
+                text("날씨 지역을 골라 주세요", r, y + 48, 13, muted, false, Paint.Align.RIGHT);
+            } else if (cur == null && k < 0) {
+                text(city, r, y + 13, 13, muted, false, Paint.Align.RIGHT);
+                text("날씨 받는 중", r, y + 40, 14, muted, false, Paint.Align.RIGHT);
+            } else {
+                int code = cur != null ? cur.optInt("weather_code") : num(day, "weather_code", k);
+                String temp = cur != null ? Math.round(cur.optDouble("temperature_2m")) + "°" : num(day, "temperature_2m_max", k) + "°";
+                text(fit(city, 13, W * .35f) + " · " + word(code), r, y + 13, 13, muted, false, Paint.Align.RIGHT);
+                text(temp, r, y + 46, 30, ink, true, Paint.Align.RIGHT);
+                text(icon(code, cur == null || cur.optInt("is_day", 1) == 1), r - width(temp, 30, true) - 8, y + 44, 24, ink, false, Paint.Align.RIGHT);
+                if (k >= 0) text(num(day, "temperature_2m_min", k) + "° / " + num(day, "temperature_2m_max", k) + "°  ☂ " + num(day, "precipitation_probability_max", k) + "%", r, y + 68, 13, ink, false, Paint.Align.RIGHT);
+                say.append(", ").append(city).append(' ').append(word(code)).append(' ').append(temp);
+            }
+            if (!strip) return;
+            float top = Math.max(y + 80, H - 96);
+            p.setColor(line);
+            cv.drawRect(18 * d, top * d, r * d, top * d + Math.max(1, den), p);
+            int cols = W >= 300 ? 6 : 5;
+            float cw = (W - 24) / cols;
+            for (int i = 0; i < cols; i++) {
+                LocalDate dt = now.plusDays(i + 1);
+                float cx = 12 + cw * i + cw / 2;
+                int wd = dt.getDayOfWeek().getValue();
+                text(WD[wd - 1] + " " + dt.getDayOfMonth(), cx, top + 18, 12, wd == 7 ? 0xffe5484d : wd == 6 ? 0xff4b7bec : muted, false, Paint.Align.CENTER);
+                JSONObject sh = shift(today + i + 1);
+                if (sh != null) {
+                    p.setColor(tint(color(sh), .2f, bg));
+                    float hw = Math.min(cw / 2 - 3, 21);
+                    cv.drawRoundRect((cx - hw) * d, (top + 24) * d, (cx + hw) * d, (top + 48) * d, 8 * d, 8 * d, p);
+                    text(sh.optString("short"), cx, top + 41, 14, tint(color(sh), .58f, ink), true, Paint.Align.CENTER);
+                }
+                int j = dayIndex(day, dt);
+                if (j >= 0) {
+                    text(icon(num(day, "weather_code", j), true), cx, top + 67, 15, ink, false, Paint.Align.CENTER);
+                    text(num(day, "temperature_2m_min", j) + "/" + num(day, "temperature_2m_max", j) + "°", cx, top + 84, 11, muted, false, Paint.Align.CENTER);
+                }
+            }
+        }
+
+        private void palette(Context c) {
+            String look = st.optString("look", "auto");
+            boolean dark = "dark".equals(look) || (!"light".equals(look)
+                && (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+            JSONObject pal = st.optJSONObject("pal");
+            JSONArray a = pal == null ? null : pal.optJSONArray(dark ? "d" : "l");
+            if (a == null || a.length() < 7) return;
+            bg = parse(a.optString(1), bg); ink = parse(a.optString(2), ink); muted = parse(a.optString(3), muted);
+            line = parse(a.optString(4), line); accent = parse(a.optString(6), accent);
+        }
+
+        private JSONObject shift(int n) { return Shifts.at(st, n); }
+        private int color(JSONObject s) { return parse(s.optString("color"), accent); }
+        private static int parse(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
+        private static int tint(int c, float f, int base) {
+            return Color.rgb(Math.round(Color.red(c) * f + Color.red(base) * (1 - f)), Math.round(Color.green(c) * f + Color.green(base) * (1 - f)), Math.round(Color.blue(c) * f + Color.blue(base) * (1 - f)));
+        }
+        private static int dayIndex(JSONObject day, LocalDate dt) {
+            JSONArray t = day == null ? null : day.optJSONArray("time");
+            for (int i = 0; t != null && i < t.length(); i++) if (dt.toString().equals(t.optString(i))) return i;
+            return -1;
+        }
+        private static int num(JSONObject day, String key, int i) {
+            JSONArray a = day.optJSONArray(key);
+            return a == null ? 0 : (int) Math.round(a.optDouble(i, 0));
+        }
+        private void font(float size, boolean bold) {
+            p.setTypeface(Typeface.create(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL));
+            p.setTextSize(size * d);
+        }
+        private float width(String s, float size, boolean bold) { font(size, bold); return p.measureText(s) / d; }
+        private String fit(String s, float size, float max) {
+            if (width(s, size, false) <= max) return s;
+            while (s.length() > 1 && width(s + "…", size, false) > max) s = s.substring(0, s.length() - 1);
+            return s + "…";
+        }
+        private void text(String s, float x, float y, float size, int color, boolean bold, Paint.Align al) {
+            font(size, bold); p.setColor(color); p.setTextAlign(al); cv.drawText(s, x * d, y * d, p);
+        }
+    }
+}
