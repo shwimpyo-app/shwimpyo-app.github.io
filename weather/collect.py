@@ -11,11 +11,11 @@ AIR = 'https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureD
 stat = collections.Counter(); took = collections.defaultdict(list); START = time.time(); LIMIT = 150   # 초. 넘으면 더 묻지 않고 지난 값을 쓴다
 
 HOLD = threading.local()
-def fetch(url):
+def fetch(url, wait=8):
     """연결을 끊지 않고 이어서 묻는다. 새 연결을 자주 만들면 정부 쪽 서버가 끊어 버린다."""
     u = urllib.parse.urlsplit(url); c = getattr(HOLD, 'c', {}).get(u.netloc)
     if c is None:
-        c = http.client.HTTPSConnection(u.netloc, timeout=8); HOLD.c = dict(getattr(HOLD, 'c', {}), **{u.netloc: c}); stat['연결'] += 1
+        c = http.client.HTTPSConnection(u.netloc, timeout=wait); HOLD.c = dict(getattr(HOLD, 'c', {}), **{u.netloc: c}); stat['연결'] += 1
     try:
         c.request('GET', u.path + '?' + u.query, headers={'User-Agent': 'weather-widget', 'Accept': 'application/json', 'Connection': 'keep-alive'}); r = c.getresponse(); b = r.read()
         if r.status != 200: raise urllib.error.HTTPError('', r.status, '', None, None)
@@ -23,13 +23,13 @@ def fetch(url):
     except urllib.error.HTTPError: raise
     except Exception: c.close(); HOLD.c.pop(u.netloc, None); raise
 
-def call(tag, url, q, key=True, tries=3):
+def call(tag, url, q, key=True, tries=3, wait=8):
     for i in range(tries):
         if key and time.time() - START > LIMIT: stat[tag + ' 시간초과로 건너뜀'] += 1; return None
         t0 = time.time()
         try:
             u = url + '?' + urllib.parse.urlencode(dict(q, serviceKey=KEY) if key else q)
-            j = fetch(u)
+            j = fetch(u, wait)
             if not key: stat[tag + ' 됨'] += 1; return j
             c = j['response']['header']['resultCode']
             if c == '03': stat[tag + ' 자료없음'] += 1; return None
@@ -114,15 +114,16 @@ def main():
     for k in P:
         try: old[k] = json.load(open(os.path.join(OLD, k + '.json'), encoding='utf-8'))
         except (OSError, ValueError): old[k] = {}
-    body = call('미세먼지', AIR, dict(returnType='json', numOfRows=1000, pageNo=1, sidoName='전국', ver='1.3'))
-    st = {}
+    # 에어코리아는 전국 값을 주는 데 7초 넘게 걸릴 때가 많아 넉넉히 기다린다. 그동안 기상청 값을 받는다
+    side = ThreadPoolExecutor(1); air = side.submit(call, '미세먼지', AIR, dict(returnType='json', numOfRows=1000, pageNo=1, sidoName='전국', ver='1.3'), True, 3, 45)
+    with ThreadPoolExecutor(int(os.environ.get('N', 4))) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
+    body = air.result(); st = {}
     for x in body or []:
         a, b = ok(x.get('pm10Value'), 0, 3000), ok(x.get('pm25Value'), 0, 2000)
         if (a is None and b is None) or not x.get('dataTime'): continue
         d, h = x['dataTime'].split(' ')   # 자정은 24:00 으로 온다
         t = D.datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=KST) + D.timedelta(hours=int(h[:2]))
         st[x['stationName']] = [a, b, int(t.timestamp() * 1000)]
-    with ThreadPoolExecutor(int(os.environ.get('N', 4))) as ex: R = dict(ex.map(lambda k: city(k, P[k], old[k]), P))
     # 기상청 단기예보가 닿지 않는 닷새 뒤부터만 Open-Meteo 로 채운다
     ks = list(P); far = call('먼날', 'https://api.open-meteo.com/v1/forecast', {'latitude': ','.join(k.split('_')[0] for k in ks), 'longitude': ','.join(k.split('_')[1] for k in ks),
         'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'timezone': 'Asia/Seoul', 'forecast_days': 8}, key=False)
